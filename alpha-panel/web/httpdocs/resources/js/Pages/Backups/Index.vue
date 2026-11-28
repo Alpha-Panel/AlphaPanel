@@ -429,326 +429,318 @@
                 </div>
 
                 <!-- Disconnect Confirmation Modal -->
-                <Teleport to="body">
-                    <div v-if="showDisconnectConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Disconnect Google Drive?') }}</h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('This will remove the Google Drive connection. Existing backups on Drive will not be deleted.') }}
-                            </p>
-                            <div class="mt-4 flex justify-end gap-3">
-                                <button
-                                    @click="showDisconnectConfirm = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    @click="disconnect"
-                                    :disabled="disconnectForm.processing"
-                                    class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
-                                >
-                                    {{ t('Disconnect') }}
-                                </button>
-                            </div>
+                <div v-if="showDisconnectConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Disconnect Google Drive?') }}</h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('This will remove the Google Drive connection. Existing backups on Drive will not be deleted.') }}
+                        </p>
+                        <div class="mt-4 flex justify-end gap-3">
+                            <button
+                                @click="showDisconnectConfirm = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                @click="disconnect"
+                                :disabled="disconnectForm.processing"
+                                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+                            >
+                                {{ t('Disconnect') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- Run Backup Confirmation Modal -->
-                <Teleport to="body">
-                    <div v-if="showRunConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Start Backup?') }}</h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('A new backup will be created and uploaded to Google Drive. Existing backups will not be overwritten. The process runs in the background.') }}
-                            </p>
-                            <div class="mt-4 flex justify-end gap-3">
-                                <button
-                                    @click="showRunConfirm = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    @click="runBackup"
-                                    :disabled="runForm.processing"
-                                    class="rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-success-600 disabled:opacity-50"
-                                >
-                                    <i class="bx bx-cloud-upload mr-1"></i>
-                                    {{ t('Start Backup') }}
-                                </button>
-                            </div>
+                <div v-if="showRunConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Start Backup?') }}</h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('A new backup will be created and uploaded to Google Drive. Existing backups will not be overwritten. The process runs in the background.') }}
+                        </p>
+                        <div class="mt-4 flex justify-end gap-3">
+                            <button
+                                @click="showRunConfirm = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                @click="runBackup"
+                                :disabled="runForm.processing"
+                                class="rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-success-600 disabled:opacity-50"
+                            >
+                                <i class="bx bx-cloud-upload mr-1"></i>
+                                {{ t('Start Backup') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- Folder Browser Modal -->
-                <Teleport to="body">
-                    <div v-if="showFolderBrowser" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
-                            <div class="mb-4 flex items-center justify-between">
-                                <h3 class="text-lg font-semibold text-gray-800 dark:text-white">
-                                    {{ t('Select Backup Folder') }}
-                                </h3>
-                                <button @click="showFolderBrowser = false" class="text-gray-400 hover:text-gray-600">
-                                    <i class="bx bx-x text-xl"></i>
-                                </button>
-                            </div>
+                <div v-if="showFolderBrowser" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                        <div class="mb-4 flex items-center justify-between">
+                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">
+                                {{ t('Select Backup Folder') }}
+                            </h3>
+                            <button @click="showFolderBrowser = false" class="text-gray-400 hover:text-gray-600">
+                                <i class="bx bx-x text-xl"></i>
+                            </button>
+                        </div>
 
-                            <!-- Breadcrumb Navigation -->
-                            <div class="mb-3 flex flex-wrap items-center gap-1 text-sm">
+                        <!-- Breadcrumb Navigation -->
+                        <div class="mb-3 flex flex-wrap items-center gap-1 text-sm">
+                            <button
+                                @click="navigateToFolder(null, 'My Drive')"
+                                class="text-brand-500 hover:underline"
+                            >
+                                My Drive
+                            </button>
+                            <template v-for="(crumb, i) in folderBreadcrumbs" :key="i">
+                                <i class="bx bx-chevron-right text-gray-400"></i>
                                 <button
-                                    @click="navigateToFolder(null, 'My Drive')"
+                                    @click="navigateToFolder(crumb.id, crumb.name)"
                                     class="text-brand-500 hover:underline"
                                 >
-                                    My Drive
+                                    {{ crumb.name }}
                                 </button>
-                                <template v-for="(crumb, i) in folderBreadcrumbs" :key="i">
-                                    <i class="bx bx-chevron-right text-gray-400"></i>
-                                    <button
-                                        @click="navigateToFolder(crumb.id, crumb.name)"
-                                        class="text-brand-500 hover:underline"
-                                    >
-                                        {{ crumb.name }}
-                                    </button>
-                                </template>
-                            </div>
+                            </template>
+                        </div>
 
-                            <!-- Folder List -->
-                            <div class="mb-4 max-h-64 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700">
-                                <div v-if="foldersLoading" class="flex items-center justify-center py-8">
-                                    <div class="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-brand-500"></div>
-                                </div>
-                                <div v-else-if="folderList.length === 0" class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                                    {{ t('No folders found') }}
-                                </div>
-                                <div v-else>
-                                    <button
-                                        v-for="folder in folderList"
-                                        :key="folder.id"
-                                        @click="navigateToFolder(folder.id, folder.name)"
-                                        @dblclick="selectFolder(folder)"
-                                        :class="[
-                                            'flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left text-sm transition last:border-0 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800',
-                                            selectedFolderId === folder.id ? 'bg-brand-50 dark:bg-brand-500/10' : '',
-                                        ]"
-                                    >
-                                        <i class="bx bx-folder text-lg text-yellow-500"></i>
-                                        <span class="text-gray-700 dark:text-gray-300">{{ folder.name }}</span>
-                                        <i class="bx bx-chevron-right ml-auto text-gray-400"></i>
-                                    </button>
-                                </div>
+                        <!-- Folder List -->
+                        <div class="mb-4 max-h-64 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                            <div v-if="foldersLoading" class="flex items-center justify-center py-8">
+                                <div class="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-brand-500"></div>
                             </div>
-
-                            <!-- Create New Folder -->
-                            <div class="mb-4 flex items-center gap-2">
-                                <input
-                                    v-model="newFolderName"
-                                    type="text"
-                                    :placeholder="t('New folder name...')"
-                                    class="h-9 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-700 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:text-gray-300"
-                                    @keyup.enter="createNewFolder"
-                                />
-                                <button
-                                    @click="createNewFolder"
-                                    :disabled="!newFolderName || creatingFolder"
-                                    class="inline-flex h-9 items-center gap-1 rounded-lg bg-gray-100 px-3 text-sm font-medium text-gray-700 transition hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                                >
-                                    <i class="bx bx-plus"></i>
-                                    {{ t('Create') }}
-                                </button>
+                            <div v-else-if="folderList.length === 0" class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                {{ t('No folders found') }}
                             </div>
-
-                            <!-- Actions -->
-                            <div class="flex justify-end gap-3">
+                            <div v-else>
                                 <button
-                                    @click="showFolderBrowser = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                    v-for="folder in folderList"
+                                    :key="folder.id"
+                                    @click="navigateToFolder(folder.id, folder.name)"
+                                    @dblclick="selectFolder(folder)"
+                                    :class="[
+                                        'flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left text-sm transition last:border-0 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800',
+                                        selectedFolderId === folder.id ? 'bg-brand-50 dark:bg-brand-500/10' : '',
+                                    ]"
                                 >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    @click="confirmFolderSelection"
-                                    class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600"
-                                >
-                                    {{ t('Select This Folder') }}
+                                    <i class="bx bx-folder text-lg text-yellow-500"></i>
+                                    <span class="text-gray-700 dark:text-gray-300">{{ folder.name }}</span>
+                                    <i class="bx bx-chevron-right ml-auto text-gray-400"></i>
                                 </button>
                             </div>
                         </div>
+
+                        <!-- Create New Folder -->
+                        <div class="mb-4 flex items-center gap-2">
+                            <input
+                                v-model="newFolderName"
+                                type="text"
+                                :placeholder="t('New folder name...')"
+                                class="h-9 flex-1 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-700 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:text-gray-300"
+                                @keyup.enter="createNewFolder"
+                            />
+                            <button
+                                @click="createNewFolder"
+                                :disabled="!newFolderName || creatingFolder"
+                                class="inline-flex h-9 items-center gap-1 rounded-lg bg-gray-100 px-3 text-sm font-medium text-gray-700 transition hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                            >
+                                <i class="bx bx-plus"></i>
+                                {{ t('Create') }}
+                            </button>
+                        </div>
+
+                        <!-- Actions -->
+                        <div class="flex justify-end gap-3">
+                            <button
+                                @click="showFolderBrowser = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                @click="confirmFolderSelection"
+                                class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-600"
+                            >
+                                {{ t('Select This Folder') }}
+                            </button>
+                        </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- Backup Detail Modal -->
-                <Teleport to="body">
-                    <div v-if="showDetailModal && selectedRun" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 flex w-full max-w-2xl flex-col rounded-2xl bg-white shadow-xl dark:bg-gray-900" style="max-height: 85vh">
-                            <!-- Header -->
-                            <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-800">
-                                <h3 class="text-lg font-semibold text-gray-800 dark:text-white">
-                                    {{ t('Backup Details') }}
-                                </h3>
-                                <button @click="showDetailModal = false" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-                                    <i class="bx bx-x text-xl"></i>
-                                </button>
+                <div v-if="showDetailModal && selectedRun" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 flex w-full max-w-2xl flex-col rounded-2xl bg-white shadow-xl dark:bg-gray-900" style="max-height: 85vh">
+                        <!-- Header -->
+                        <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-800">
+                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">
+                                {{ t('Backup Details') }}
+                            </h3>
+                            <button @click="showDetailModal = false" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                                <i class="bx bx-x text-xl"></i>
+                            </button>
+                        </div>
+
+                        <!-- Content (scrollable) -->
+                        <div class="flex-1 overflow-y-auto px-6 py-4">
+                            <!-- Metadata Grid -->
+                            <div class="grid grid-cols-2 gap-3 text-sm">
+                                <div>
+                                    <span class="text-gray-500 dark:text-gray-400">{{ t('Type') }}</span>
+                                    <div class="mt-0.5">
+                                        <span :class="['inline-flex rounded-full px-2 py-0.5 text-xs font-medium', typeBadge(selectedRun.type)]">
+                                            {{ t(selectedRun.type) }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <span class="text-gray-500 dark:text-gray-400">{{ t('Status') }}</span>
+                                    <div class="mt-0.5">
+                                        <span :class="['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', statusBadge(selectedRun.status)]">
+                                            <i :class="statusIcon(selectedRun.status)" class="text-[10px]"></i>
+                                            {{ t(selectedRun.status) }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <span class="text-gray-500 dark:text-gray-400">{{ t('Started') }}</span>
+                                    <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.started_at || '-' }}</p>
+                                </div>
+                                <div>
+                                    <span class="text-gray-500 dark:text-gray-400">{{ t('Finished') }}</span>
+                                    <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.finished_at || '-' }}</p>
+                                </div>
+                                <div>
+                                    <span class="text-gray-500 dark:text-gray-400">{{ t('Triggered By') }}</span>
+                                    <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.triggered_by || t('System') }}</p>
+                                </div>
+                                <div>
+                                    <span class="text-gray-500 dark:text-gray-400">{{ t('Size') }}</span>
+                                    <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.file_size ? humanSize(selectedRun.file_size) : '-' }}</p>
+                                </div>
                             </div>
 
-                            <!-- Content (scrollable) -->
-                            <div class="flex-1 overflow-y-auto px-6 py-4">
-                                <!-- Metadata Grid -->
-                                <div class="grid grid-cols-2 gap-3 text-sm">
+                            <!-- Error Message -->
+                            <div v-if="selectedRun.error_message" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                                <i class="bx bx-error-circle mr-1"></i>
+                                {{ selectedRun.error_message }}
+                            </div>
+
+                            <!-- Expired notice (retention deleted) -->
+                            <div v-if="selectedRun.is_expired" class="mt-5 rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-500/30 dark:bg-orange-500/10">
+                                <div class="flex items-start gap-3">
+                                    <i class="bx bx-time-five mt-0.5 text-xl text-orange-500 dark:text-orange-400"></i>
                                     <div>
-                                        <span class="text-gray-500 dark:text-gray-400">{{ t('Type') }}</span>
-                                        <div class="mt-0.5">
-                                            <span :class="['inline-flex rounded-full px-2 py-0.5 text-xs font-medium', typeBadge(selectedRun.type)]">
-                                                {{ t(selectedRun.type) }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500 dark:text-gray-400">{{ t('Status') }}</span>
-                                        <div class="mt-0.5">
-                                            <span :class="['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', statusBadge(selectedRun.status)]">
-                                                <i :class="statusIcon(selectedRun.status)" class="text-[10px]"></i>
-                                                {{ t(selectedRun.status) }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500 dark:text-gray-400">{{ t('Started') }}</span>
-                                        <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.started_at || '-' }}</p>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500 dark:text-gray-400">{{ t('Finished') }}</span>
-                                        <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.finished_at || '-' }}</p>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500 dark:text-gray-400">{{ t('Triggered By') }}</span>
-                                        <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.triggered_by || t('System') }}</p>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500 dark:text-gray-400">{{ t('Size') }}</span>
-                                        <p class="mt-0.5 text-gray-800 dark:text-gray-200">{{ selectedRun.file_size ? humanSize(selectedRun.file_size) : '-' }}</p>
+                                        <p class="text-sm font-semibold text-orange-800 dark:text-orange-200">
+                                            {{ t('This backup no longer exists on Google Drive.') }}
+                                        </p>
+                                        <p class="mt-1 text-xs text-orange-700 dark:text-orange-300">
+                                            {{ t('Deleted automatically after :days day retention period.', { days: settings.backup_retention_days }) }}
+                                        </p>
                                     </div>
                                 </div>
+                            </div>
 
-                                <!-- Error Message -->
-                                <div v-if="selectedRun.error_message" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
-                                    <i class="bx bx-error-circle mr-1"></i>
-                                    {{ selectedRun.error_message }}
+                            <!-- File Browser Section -->
+                            <div v-else-if="selectedRun.status === 'completed' && settings.drive_folder_id" class="mt-5 border-t border-gray-200 pt-4 dark:border-gray-800">
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h4 class="text-sm font-semibold text-gray-800 dark:text-white/90">
+                                        <i class="bx bx-folder-open mr-1"></i>
+                                        {{ t('Files on Drive') }}
+                                    </h4>
                                 </div>
 
-                                <!-- Expired notice (retention deleted) -->
-                                <div v-if="selectedRun.is_expired" class="mt-5 rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-500/30 dark:bg-orange-500/10">
-                                    <div class="flex items-start gap-3">
-                                        <i class="bx bx-time-five mt-0.5 text-xl text-orange-500 dark:text-orange-400"></i>
-                                        <div>
-                                            <p class="text-sm font-semibold text-orange-800 dark:text-orange-200">
-                                                {{ t('This backup no longer exists on Google Drive.') }}
-                                            </p>
-                                            <p class="mt-1 text-xs text-orange-700 dark:text-orange-300">
-                                                {{ t('Deleted automatically after :days day retention period.', { days: settings.backup_retention_days }) }}
-                                            </p>
-                                        </div>
-                                    </div>
+                                <!-- File Breadcrumbs -->
+                                <div v-if="fileBreadcrumbs.length > 0" class="mb-3 flex flex-wrap items-center gap-1 text-sm">
+                                    <template v-for="(crumb, i) in fileBreadcrumbs" :key="i">
+                                        <i v-if="i > 0" class="bx bx-chevron-right text-gray-400"></i>
+                                        <button
+                                            @click="navigateDriveBreadcrumb(crumb, i)"
+                                            class="text-brand-500 hover:underline"
+                                        >
+                                            {{ crumb.name }}
+                                        </button>
+                                    </template>
                                 </div>
 
-                                <!-- File Browser Section -->
-                                <div v-else-if="selectedRun.status === 'completed' && settings.drive_folder_id" class="mt-5 border-t border-gray-200 pt-4 dark:border-gray-800">
-                                    <div class="mb-3 flex items-center justify-between">
-                                        <h4 class="text-sm font-semibold text-gray-800 dark:text-white/90">
-                                            <i class="bx bx-folder-open mr-1"></i>
-                                            {{ t('Files on Drive') }}
-                                        </h4>
-                                    </div>
+                                <!-- Search input -->
+                                <div class="mb-3 relative">
+                                    <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                                    <input
+                                        v-model="fileSearchQuery"
+                                        type="text"
+                                        :placeholder="t('Search files...')"
+                                        class="h-8 w-full rounded-lg border border-gray-300 bg-transparent pl-8 pr-3 text-sm text-gray-700 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                                    />
+                                </div>
 
-                                    <!-- File Breadcrumbs -->
-                                    <div v-if="fileBreadcrumbs.length > 0" class="mb-3 flex flex-wrap items-center gap-1 text-sm">
-                                        <template v-for="(crumb, i) in fileBreadcrumbs" :key="i">
-                                            <i v-if="i > 0" class="bx bx-chevron-right text-gray-400"></i>
-                                            <button
-                                                @click="navigateDriveBreadcrumb(crumb, i)"
-                                                class="text-brand-500 hover:underline"
+                                <!-- File List -->
+                                <div class="max-h-64 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                                    <div v-if="driveFilesLoading" class="flex items-center justify-center py-8">
+                                        <div class="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-brand-500"></div>
+                                    </div>
+                                    <div v-else-if="filteredDriveFiles.length === 0" class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                        <i class="bx bx-folder-open text-2xl"></i>
+                                        <p class="mt-1">{{ fileSearchQuery ? t('No matching records found.') : t('No files found') }}</p>
+                                    </div>
+                                    <table v-else class="w-full text-sm">
+                                        <tbody>
+                                            <tr
+                                                v-for="file in filteredDriveFiles"
+                                                :key="file.id"
+                                                :class="[
+                                                    'border-b border-gray-100 last:border-0 dark:border-gray-800',
+                                                    isFolder(file) ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50' : '',
+                                                ]"
+                                                @click="isFolder(file) ? navigateDriveFolder(file) : undefined"
                                             >
-                                                {{ crumb.name }}
-                                            </button>
-                                        </template>
-                                    </div>
-
-                                    <!-- Search input -->
-                                    <div class="mb-3 relative">
-                                        <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
-                                        <input
-                                            v-model="fileSearchQuery"
-                                            type="text"
-                                            :placeholder="t('Search files...')"
-                                            class="h-8 w-full rounded-lg border border-gray-300 bg-transparent pl-8 pr-3 text-sm text-gray-700 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                                        />
-                                    </div>
-
-                                    <!-- File List -->
-                                    <div class="max-h-64 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700">
-                                        <div v-if="driveFilesLoading" class="flex items-center justify-center py-8">
-                                            <div class="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-brand-500"></div>
-                                        </div>
-                                        <div v-else-if="filteredDriveFiles.length === 0" class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                                            <i class="bx bx-folder-open text-2xl"></i>
-                                            <p class="mt-1">{{ fileSearchQuery ? t('No matching records found.') : t('No files found') }}</p>
-                                        </div>
-                                        <table v-else class="w-full text-sm">
-                                            <tbody>
-                                                <tr
-                                                    v-for="file in filteredDriveFiles"
-                                                    :key="file.id"
-                                                    :class="[
-                                                        'border-b border-gray-100 last:border-0 dark:border-gray-800',
-                                                        isFolder(file) ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50' : '',
-                                                    ]"
-                                                    @click="isFolder(file) ? navigateDriveFolder(file) : undefined"
-                                                >
-                                                    <td class="w-8 py-2.5 pl-3">
-                                                        <i :class="fileIcon(file)" class="text-lg"></i>
-                                                    </td>
-                                                    <td class="py-2.5 pl-2 text-gray-700 dark:text-gray-300">
-                                                        {{ file.name }}
-                                                    </td>
-                                                    <td class="py-2.5 pr-3 text-right text-xs text-gray-500 dark:text-gray-400">
-                                                        {{ !isFolder(file) && file.size ? humanSize(file.size) : '' }}
-                                                    </td>
-                                                    <td class="py-2.5 pr-3 text-right text-xs text-gray-500 dark:text-gray-400">
-                                                        {{ formatDate(file.modifiedTime) }}
-                                                    </td>
-                                                    <td class="w-10 py-2.5 pr-3 text-right">
-                                                        <a
-                                                            v-if="!isFolder(file)"
-                                                            :href="route('backups.drive-download', { fileId: file.id })"
-                                                            class="inline-flex items-center text-brand-500 transition hover:text-brand-600"
-                                                            :title="t('Download')"
-                                                            @click.stop
-                                                        >
-                                                            <i class="bx bx-download text-lg"></i>
-                                                        </a>
-                                                        <i v-else class="bx bx-chevron-right text-gray-400"></i>
-                                                    </td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                                <td class="w-8 py-2.5 pl-3">
+                                                    <i :class="fileIcon(file)" class="text-lg"></i>
+                                                </td>
+                                                <td class="py-2.5 pl-2 text-gray-700 dark:text-gray-300">
+                                                    {{ file.name }}
+                                                </td>
+                                                <td class="py-2.5 pr-3 text-right text-xs text-gray-500 dark:text-gray-400">
+                                                    {{ !isFolder(file) && file.size ? humanSize(file.size) : '' }}
+                                                </td>
+                                                <td class="py-2.5 pr-3 text-right text-xs text-gray-500 dark:text-gray-400">
+                                                    {{ formatDate(file.modifiedTime) }}
+                                                </td>
+                                                <td class="w-10 py-2.5 pr-3 text-right">
+                                                    <a
+                                                        v-if="!isFolder(file)"
+                                                        :href="route('backups.drive-download', { fileId: file.id })"
+                                                        class="inline-flex items-center text-brand-500 transition hover:text-brand-600"
+                                                        :title="t('Download')"
+                                                        @click.stop
+                                                    >
+                                                        <i class="bx bx-download text-lg"></i>
+                                                    </a>
+                                                    <i v-else class="bx bx-chevron-right text-gray-400"></i>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
-                            </div>
-
-                            <!-- Footer -->
-                            <div class="border-t border-gray-200 px-6 py-3 dark:border-gray-800">
-                                <button
-                                    @click="showDetailModal = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    {{ t('Close') }}
-                                </button>
                             </div>
                         </div>
+
+                        <!-- Footer -->
+                        <div class="border-t border-gray-200 px-6 py-3 dark:border-gray-800">
+                            <button
+                                @click="showDetailModal = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Close') }}
+                            </button>
+                        </div>
                     </div>
-                </Teleport>
+                </div>
             </AdminLayout>
         </SidebarProvider>
     </ThemeProvider>

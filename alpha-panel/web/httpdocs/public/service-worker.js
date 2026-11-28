@@ -13,8 +13,8 @@ self.addEventListener('push', function (event) {
     const title = data.title || 'AlphaPanel';
     const options = {
         body: data.body || '',
-        icon: data.icon || '/img/android-icon-192x192.png',
-        badge: '/img/android-icon-96x96.png',
+        icon: data.icon || '/img/android-icon-192x192.png?v=2',
+        badge: '/img/android-icon-96x96.png?v=2',
         data: data.data || {},
         tag: data.tag || 'alphapanel-notification',
     };

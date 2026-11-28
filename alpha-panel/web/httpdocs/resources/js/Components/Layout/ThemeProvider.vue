@@ -16,6 +16,10 @@ const apply = (): void => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme.value === 'dark');
     root.classList.toggle('density-comfortable', density.value === 'comfortable');
+    // Browser toolbar / PWA status bar follows the header surface of the active theme.
+    document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--ap-surface').trim());
 };
 
 const setTheme = (v: Theme) => (theme.value = v);

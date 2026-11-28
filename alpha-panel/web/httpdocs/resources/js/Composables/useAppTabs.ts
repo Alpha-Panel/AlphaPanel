@@ -137,6 +137,10 @@ function setFrameAnchor(el: HTMLElement): void {
     const update = () => {
         const rect = el.getBoundingClientRect();
         frameRect.value = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+        // Same box for the main tab's modals: app.css confines page overlays to it ("Tab-scoped page modals").
+        for (const key of ['top', 'left', 'width', 'height'] as const) {
+            el.style.setProperty(`--ap-pane-${key}`, `${rect[key]}px`);
+        }
     };
     // Width changes (sidebar collapse transition, resize) trigger the observer every frame.
     const observer = new ResizeObserver(update);

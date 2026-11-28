@@ -364,198 +364,192 @@
                 </div>
 
                 <!-- Rule Add/Edit Modal -->
-                <Teleport to="body">
-                    <div
-                        v-if="showRuleModal"
-                        class="fixed inset-0 z-99999 flex items-center justify-center bg-black/50"
-                        @click.self="showRuleModal = false"
-                    >
-                        <div class="mx-4 w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-800 dark:bg-gray-900">
-                            <div class="flex items-center justify-between">
-                                <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">
-                                    {{ editingRule ? t('Edit Rule') : t('Add Rule') }}
-                                </h3>
-                                <button
-                                    type="button"
-                                    class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-                                    @click="showRuleModal = false"
-                                >
-                                    <i class="fa-solid fa-xmark"></i>
-                                </button>
-                            </div>
+                <div
+                    v-if="showRuleModal"
+                    class="fixed inset-0 z-99999 flex items-center justify-center bg-black/50"
+                    @click.self="showRuleModal = false"
+                >
+                    <div class="mx-4 w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-800 dark:bg-gray-900">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">
+                                {{ editingRule ? t('Edit Rule') : t('Add Rule') }}
+                            </h3>
+                            <button
+                                type="button"
+                                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                                @click="showRuleModal = false"
+                            >
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
 
-                            <div class="mt-4 space-y-4">
-                                <!-- Row 1: Chain + Action -->
-                                <div class="grid grid-cols-2 gap-3">
-                                    <div class="flex flex-col gap-1">
-                                        <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Chain') }}</label>
-                                        <select
-                                            v-model="modalForm.chain"
-                                            class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:scheme-dark"
-                                        >
-                                            <option value="INPUT">INPUT</option>
-                                            <option value="OUTPUT">OUTPUT</option>
-                                        </select>
-                                    </div>
-                                    <div class="flex flex-col gap-1">
-                                        <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Action') }}</label>
-                                        <select
-                                            v-model="modalForm.action"
-                                            class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:scheme-dark"
-                                        >
-                                            <option value="ACCEPT">ACCEPT</option>
-                                            <option value="DROP">DROP</option>
-                                            <option value="REJECT">REJECT</option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <!-- Row 2: Protocol -->
+                        <div class="mt-4 space-y-4">
+                            <!-- Row 1: Chain + Action -->
+                            <div class="grid grid-cols-2 gap-3">
                                 <div class="flex flex-col gap-1">
-                                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Protocol') }}</label>
+                                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Chain') }}</label>
                                     <select
-                                        v-model="modalForm.protocol"
+                                        v-model="modalForm.chain"
                                         class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:scheme-dark"
                                     >
-                                        <option value="all">{{ t('all') }}</option>
-                                        <option value="tcp">tcp</option>
-                                        <option value="udp">udp</option>
-                                        <option value="icmp">icmp</option>
+                                        <option value="INPUT">INPUT</option>
+                                        <option value="OUTPUT">OUTPUT</option>
                                     </select>
                                 </div>
-
-                                <!-- Source IPs -->
                                 <div class="flex flex-col gap-1">
-                                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                                        {{ t('Source IPs (one per line)') }}
-                                    </label>
-                                    <textarea
-                                        v-model="modalForm.sourcesText"
-                                        rows="3"
-                                        :placeholder="t('Leave empty for all IPs') + '\n192.168.1.1\n10.0.0.50'"
-                                        class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
-                                    ></textarea>
+                                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Action') }}</label>
+                                    <select
+                                        v-model="modalForm.action"
+                                        class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:scheme-dark"
+                                    >
+                                        <option value="ACCEPT">ACCEPT</option>
+                                        <option value="DROP">DROP</option>
+                                        <option value="REJECT">REJECT</option>
+                                    </select>
                                 </div>
-
-                                <!-- Ports -->
-                                <div class="flex flex-col gap-1">
-                                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
-                                        {{ t('Ports (comma separated)') }}
-                                    </label>
-                                    <input
-                                        v-model="modalForm.portsText"
-                                        type="text"
-                                        :placeholder="t('Leave empty for all ports') + ' — 80, 443, 8080'"
-                                        class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
-                                    />
-                                </div>
-
-                                <!-- Comment -->
-                                <div class="flex flex-col gap-1">
-                                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Comment') }}</label>
-                                    <input
-                                        v-model="modalForm.comment"
-                                        type="text"
-                                        :placeholder="t('Comment')"
-                                        class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
-                                    />
-                                </div>
-
                             </div>
 
-                            <div class="mt-6 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    class="inline-flex h-9 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                    @click="showRuleModal = false"
+                            <!-- Row 2: Protocol -->
+                            <div class="flex flex-col gap-1">
+                                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Protocol') }}</label>
+                                <select
+                                    v-model="modalForm.protocol"
+                                    class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:scheme-dark"
                                 >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    type="button"
-                                    :disabled="modalLoading"
-                                    class="inline-flex h-9 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
-                                    @click="submitModal"
-                                >
-                                    {{ editingRule ? t('Save Changes') : t('Add Rule') }}
-                                </button>
+                                    <option value="all">{{ t('all') }}</option>
+                                    <option value="tcp">tcp</option>
+                                    <option value="udp">udp</option>
+                                    <option value="icmp">icmp</option>
+                                </select>
                             </div>
+
+                            <!-- Source IPs -->
+                            <div class="flex flex-col gap-1">
+                                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                                    {{ t('Source IPs (one per line)') }}
+                                </label>
+                                <textarea
+                                    v-model="modalForm.sourcesText"
+                                    rows="3"
+                                    :placeholder="t('Leave empty for all IPs') + '\n192.168.1.1\n10.0.0.50'"
+                                    class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
+                                ></textarea>
+                            </div>
+
+                            <!-- Ports -->
+                            <div class="flex flex-col gap-1">
+                                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                                    {{ t('Ports (comma separated)') }}
+                                </label>
+                                <input
+                                    v-model="modalForm.portsText"
+                                    type="text"
+                                    :placeholder="t('Leave empty for all ports') + ' — 80, 443, 8080'"
+                                    class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
+                                />
+                            </div>
+
+                            <!-- Comment -->
+                            <div class="flex flex-col gap-1">
+                                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('Comment') }}</label>
+                                <input
+                                    v-model="modalForm.comment"
+                                    type="text"
+                                    :placeholder="t('Comment')"
+                                    class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500"
+                                />
+                            </div>
+
+                        </div>
+
+                        <div class="mt-6 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                class="inline-flex h-9 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                @click="showRuleModal = false"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="modalLoading"
+                                class="inline-flex h-9 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+                                @click="submitModal"
+                            >
+                                {{ editingRule ? t('Save Changes') : t('Add Rule') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- Policy Change Confirmation Dialog -->
-                <Teleport to="body">
-                    <div
-                        v-if="showPolicyConfirm"
-                        class="fixed inset-0 z-99999 flex items-center justify-center bg-black/50"
-                        @click.self="showPolicyConfirm = false"
-                    >
-                        <div class="mx-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-800 dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">
-                                {{ t('Change Default Policy') }}
-                            </h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('Are you sure you want to change the :chain default policy to :policy? This will be saved to the database. Generate the script and run it on the server to apply.').replace(':chain', pendingPolicyChain).replace(':policy', pendingPolicyValue) }}
-                            </p>
-                            <div class="mt-4 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    class="inline-flex h-8 items-center justify-center rounded-lg border border-gray-300 px-4 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                    @click="showPolicyConfirm = false"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    type="button"
-                                    :disabled="policyLoading"
-                                    class="inline-flex h-8 items-center justify-center rounded-lg bg-error-500 px-4 text-xs font-medium text-white hover:bg-error-600 disabled:cursor-not-allowed disabled:opacity-40"
-                                    @click="changePolicy"
-                                >
-                                    {{ t('Confirm') }}
-                                </button>
-                            </div>
+                <div
+                    v-if="showPolicyConfirm"
+                    class="fixed inset-0 z-99999 flex items-center justify-center bg-black/50"
+                    @click.self="showPolicyConfirm = false"
+                >
+                    <div class="mx-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-800 dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">
+                            {{ t('Change Default Policy') }}
+                        </h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('Are you sure you want to change the :chain default policy to :policy? This will be saved to the database. Generate the script and run it on the server to apply.').replace(':chain', pendingPolicyChain).replace(':policy', pendingPolicyValue) }}
+                        </p>
+                        <div class="mt-4 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                class="inline-flex h-8 items-center justify-center rounded-lg border border-gray-300 px-4 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                @click="showPolicyConfirm = false"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="policyLoading"
+                                class="inline-flex h-8 items-center justify-center rounded-lg bg-error-500 px-4 text-xs font-medium text-white hover:bg-error-600 disabled:cursor-not-allowed disabled:opacity-40"
+                                @click="changePolicy"
+                            >
+                                {{ t('Confirm') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- Delete Rule Confirmation Dialog -->
-                <Teleport to="body">
-                    <div
-                        v-if="showDeleteConfirm"
-                        class="fixed inset-0 z-99999 flex items-center justify-center bg-black/50"
-                        @click.self="showDeleteConfirm = false"
-                    >
-                        <div class="mx-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-800 dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">
-                                {{ t('Delete Firewall Rule') }}
-                            </h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('Are you sure you want to delete this :chain rule?').replace(':chain', pendingDeleteRule?.chain ?? '') }}
-                                <span v-if="pendingDeleteRule?.comment" class="block mt-1 font-medium">
-                                    "{{ pendingDeleteRule.comment }}"
-                                </span>
-                            </p>
-                            <div class="mt-4 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    class="inline-flex h-8 items-center justify-center rounded-lg border border-gray-300 px-4 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                    @click="showDeleteConfirm = false"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    type="button"
-                                    :disabled="!!deleteRuleLoading"
-                                    class="inline-flex h-8 items-center justify-center rounded-lg bg-error-500 px-4 text-xs font-medium text-white hover:bg-error-600 disabled:cursor-not-allowed disabled:opacity-40"
-                                    @click="deleteRule"
-                                >
-                                    {{ t('Delete') }}
-                                </button>
-                            </div>
+                <div
+                    v-if="showDeleteConfirm"
+                    class="fixed inset-0 z-99999 flex items-center justify-center bg-black/50"
+                    @click.self="showDeleteConfirm = false"
+                >
+                    <div class="mx-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-800 dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">
+                            {{ t('Delete Firewall Rule') }}
+                        </h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('Are you sure you want to delete this :chain rule?').replace(':chain', pendingDeleteRule?.chain ?? '') }}
+                            <span v-if="pendingDeleteRule?.comment" class="block mt-1 font-medium">
+                                "{{ pendingDeleteRule.comment }}"
+                            </span>
+                        </p>
+                        <div class="mt-4 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                class="inline-flex h-8 items-center justify-center rounded-lg border border-gray-300 px-4 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                @click="showDeleteConfirm = false"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="!!deleteRuleLoading"
+                                class="inline-flex h-8 items-center justify-center rounded-lg bg-error-500 px-4 text-xs font-medium text-white hover:bg-error-600 disabled:cursor-not-allowed disabled:opacity-40"
+                                @click="deleteRule"
+                            >
+                                {{ t('Delete') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
             </AdminLayout>
         </SidebarProvider>
     </ThemeProvider>

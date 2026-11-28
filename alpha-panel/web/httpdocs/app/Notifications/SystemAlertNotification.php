@@ -70,7 +70,7 @@ class SystemAlertNotification extends Notification
         return (new WebPushMessage)
             ->title($data['title'])
             ->body($data['body'])
-            ->icon('/img/android-icon-192x192.png')
+            ->icon('/img/android-icon-192x192.png?v=2')
             ->data(['url' => $data['url']])
             ->options(['TTL' => 86400]);
     }

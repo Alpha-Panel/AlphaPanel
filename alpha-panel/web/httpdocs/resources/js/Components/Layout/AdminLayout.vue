@@ -23,7 +23,7 @@
                     <main
                         scroll-region
                         v-show="activeId === MAIN_TAB_ID"
-                        class="animate-ap-in min-h-0 flex-1 overflow-auto px-4 pt-3.5 pb-6"
+                        class="animate-ap-fade min-h-0 flex-1 overflow-auto px-4 pt-3.5 pb-6"
                     >
                         <div :class="contentClass"><slot /></div>
                     </main>

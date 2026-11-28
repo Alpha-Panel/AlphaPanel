@@ -311,7 +311,7 @@
                     v-if="showLeModal"
                     class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
                 >
-                    <div class="flex max-h-[92vh] w-full max-w-lg flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
+                    <div class="flex max-h-full w-full max-w-lg flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
                         <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
                             <h5 class="text-base text-white">{{ t("Let's Encrypt Certificate") }}</h5>
                             <button
@@ -441,7 +441,7 @@
                     v-if="showCsrModal"
                     class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
                 >
-                    <div class="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
+                    <div class="flex max-h-full w-full max-w-2xl flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
                         <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
                             <h5 class="text-base text-white">{{ t('Generate CSR') }}</h5>
                             <button
@@ -558,7 +558,7 @@
                     v-if="showUploadModal"
                     class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
                 >
-                    <div class="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
+                    <div class="flex max-h-full w-full max-w-2xl flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
                         <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
                             <h5 class="text-base text-white">{{ t('Upload Certificate') }}</h5>
                             <button
@@ -646,7 +646,7 @@
                     class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
                     @click.self="showDetailModal = false"
                 >
-                    <div class="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
+                    <div class="flex max-h-full w-full max-w-3xl flex-col rounded-xl border border-gray-700 bg-[#171717] text-white/90 shadow-2xl">
                         <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
                             <h5 class="text-base text-white">
                                 <i class="bx bx-lock-alt mr-1.5 text-brand-400"></i>

@@ -1,61 +1,59 @@
 <template>
-    <Teleport to="body">
-        <Transition
-            enter-active-class="transition ease-out duration-150"
-            enter-from-class="opacity-0"
-            enter-to-class="opacity-100"
-            leave-active-class="transition ease-in duration-100"
-            leave-from-class="opacity-100"
-            leave-to-class="opacity-0"
+    <Transition
+        enter-active-class="transition ease-out duration-150"
+        enter-from-class="opacity-0"
+        enter-to-class="opacity-100"
+        leave-active-class="transition ease-in duration-100"
+        leave-from-class="opacity-100"
+        leave-to-class="opacity-0"
+    >
+        <div
+            v-if="modelValue"
+            class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 px-4"
+            @click.self="cancel"
         >
             <div
-                v-if="modelValue"
-                class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 px-4"
-                @click.self="cancel"
+                class="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-900"
+                role="dialog"
+                aria-modal="true"
             >
-                <div
-                    class="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-900"
-                    role="dialog"
-                    aria-modal="true"
-                >
-                    <div class="flex items-start gap-4">
-                        <div
-                            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
-                            :class="iconBgClass"
-                        >
-                            <i :class="iconClass" class="text-xl"></i>
-                        </div>
-                        <div class="flex-1">
-                            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-                                {{ title }}
-                            </h3>
-                            <p v-if="message" class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                                {{ message }}
-                            </p>
-                        </div>
+                <div class="flex items-start gap-4">
+                    <div
+                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
+                        :class="iconBgClass"
+                    >
+                        <i :class="iconClass" class="text-xl"></i>
                     </div>
-
-                    <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <button
-                            type="button"
-                            class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                            @click="cancel"
-                        >
-                            {{ cancelLabel }}
-                        </button>
-                        <button
-                            type="button"
-                            class="rounded-lg px-4 py-2 text-sm font-medium text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-                            :class="confirmBtnClass"
-                            @click="confirm"
-                        >
-                            {{ confirmLabel }}
-                        </button>
+                    <div class="flex-1">
+                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+                            {{ title }}
+                        </h3>
+                        <p v-if="message" class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                            {{ message }}
+                        </p>
                     </div>
                 </div>
+
+                <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                        @click="cancel"
+                    >
+                        {{ cancelLabel }}
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-lg px-4 py-2 text-sm font-medium text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+                        :class="confirmBtnClass"
+                        @click="confirm"
+                    >
+                        {{ confirmLabel }}
+                    </button>
+                </div>
             </div>
-        </Transition>
-    </Teleport>
+        </div>
+    </Transition>
 </template>
 
 <script setup lang="ts">

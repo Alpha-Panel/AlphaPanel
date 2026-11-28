@@ -420,119 +420,111 @@
                 </div>
 
                 <!-- Panel Update Confirmation Modal -->
-                <Teleport to="body">
-                    <div v-if="showPanelUpdateConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Update Panel?') }}</h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('The panel will be updated from :from to :to. The panel may be briefly unavailable during the update.', { from: current_version.version, to: checkResult?.panel_update?.latest_version || '' }) }}
-                            </p>
-                            <div class="mt-4 flex justify-end gap-3">
-                                <button
-                                    @click="showPanelUpdateConfirm = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    @click="startPanelUpdate"
-                                    :disabled="panelUpdateProcessing"
-                                    class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
-                                >
-                                    <i :class="panelUpdateProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'fa-solid fa-arrow-up-from-bracket mr-1'"></i>
-                                    {{ t('Update Now') }}
-                                </button>
-                            </div>
+                <div v-if="showPanelUpdateConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Update Panel?') }}</h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('The panel will be updated from :from to :to. The panel may be briefly unavailable during the update.', { from: current_version.version, to: checkResult?.panel_update?.latest_version || '' }) }}
+                        </p>
+                        <div class="mt-4 flex justify-end gap-3">
+                            <button
+                                @click="showPanelUpdateConfirm = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                @click="startPanelUpdate"
+                                :disabled="panelUpdateProcessing"
+                                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+                            >
+                                <i :class="panelUpdateProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'fa-solid fa-arrow-up-from-bracket mr-1'"></i>
+                                {{ t('Update Now') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- MySQL Apply Confirmation Modal -->
-                <Teleport to="body">
-                    <div v-if="showMysqlApplyConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-red-600 dark:text-red-400">
-                                <i class="bx bx-error mr-1"></i>
-                                {{ t('Apply MySQL Upgrade?') }}
-                            </h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('This will upgrade MySQL from :from to :to. The database will be briefly unavailable during this process. A backup has been taken and can be used for rollback if needed.', { from: checkResult?.mysql_update?.current_version || '', to: checkResult?.mysql_update?.target_version || '' }) }}
-                            </p>
-                            <div class="mt-4 flex justify-end gap-3">
-                                <button
-                                    @click="showMysqlApplyConfirm = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    @click="applyMysqlUpgrade"
-                                    :disabled="mysqlApplyProcessing"
-                                    class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
-                                >
-                                    <i :class="mysqlApplyProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'fa-solid fa-database mr-1'"></i>
-                                    {{ t('Apply Upgrade') }}
-                                </button>
-                            </div>
+                <div v-if="showMysqlApplyConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-red-600 dark:text-red-400">
+                            <i class="bx bx-error mr-1"></i>
+                            {{ t('Apply MySQL Upgrade?') }}
+                        </h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('This will upgrade MySQL from :from to :to. The database will be briefly unavailable during this process. A backup has been taken and can be used for rollback if needed.', { from: checkResult?.mysql_update?.current_version || '', to: checkResult?.mysql_update?.target_version || '' }) }}
+                        </p>
+                        <div class="mt-4 flex justify-end gap-3">
+                            <button
+                                @click="showMysqlApplyConfirm = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                @click="applyMysqlUpgrade"
+                                :disabled="mysqlApplyProcessing"
+                                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+                            >
+                                <i :class="mysqlApplyProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'fa-solid fa-database mr-1'"></i>
+                                {{ t('Apply Upgrade') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- MySQL Rollback Confirmation Modal -->
-                <Teleport to="body">
-                    <div v-if="showMysqlRollbackConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Rollback MySQL Upgrade?') }}</h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('This will restore the previous MySQL version and data from the backup. The database will be unavailable during the rollback.') }}
-                            </p>
-                            <div class="mt-4 flex justify-end gap-3">
-                                <button
-                                    @click="showMysqlRollbackConfirm = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    @click="rollbackMysqlUpgrade"
-                                    :disabled="mysqlRollbackProcessing"
-                                    class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
-                                >
-                                    <i :class="mysqlRollbackProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'bx bx-undo mr-1'"></i>
-                                    {{ t('Rollback') }}
-                                </button>
-                            </div>
+                <div v-if="showMysqlRollbackConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Rollback MySQL Upgrade?') }}</h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('This will restore the previous MySQL version and data from the backup. The database will be unavailable during the rollback.') }}
+                        </p>
+                        <div class="mt-4 flex justify-end gap-3">
+                            <button
+                                @click="showMysqlRollbackConfirm = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                @click="rollbackMysqlUpgrade"
+                                :disabled="mysqlRollbackProcessing"
+                                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+                            >
+                                <i :class="mysqlRollbackProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'bx bx-undo mr-1'"></i>
+                                {{ t('Rollback') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
 
                 <!-- MySQL Delete Backup Confirmation Modal -->
-                <Teleport to="body">
-                    <div v-if="showMysqlDeleteBackupConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-                        <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Delete MySQL Backup?') }}</h3>
-                            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                                {{ t('This will permanently delete the pre-upgrade MySQL backup. You will no longer be able to rollback. Only do this if the upgrade is confirmed stable.') }}
-                            </p>
-                            <div class="mt-4 flex justify-end gap-3">
-                                <button
-                                    @click="showMysqlDeleteBackupConfirm = false"
-                                    class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    {{ t('Cancel') }}
-                                </button>
-                                <button
-                                    @click="deleteMysqlBackup"
-                                    :disabled="mysqlDeleteBackupProcessing"
-                                    class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
-                                >
-                                    <i :class="mysqlDeleteBackupProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'bx bx-trash mr-1'"></i>
-                                    {{ t('Delete Backup') }}
-                                </button>
-                            </div>
+                <div v-if="showMysqlDeleteBackupConfirm" class="fixed inset-0 z-1200000 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                    <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+                        <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ t('Delete MySQL Backup?') }}</h3>
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            {{ t('This will permanently delete the pre-upgrade MySQL backup. You will no longer be able to rollback. Only do this if the upgrade is confirmed stable.') }}
+                        </p>
+                        <div class="mt-4 flex justify-end gap-3">
+                            <button
+                                @click="showMysqlDeleteBackupConfirm = false"
+                                class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                {{ t('Cancel') }}
+                            </button>
+                            <button
+                                @click="deleteMysqlBackup"
+                                :disabled="mysqlDeleteBackupProcessing"
+                                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+                            >
+                                <i :class="mysqlDeleteBackupProcessing ? 'bx bx-loader-alt bx-spin mr-1' : 'bx bx-trash mr-1'"></i>
+                                {{ t('Delete Backup') }}
+                            </button>
                         </div>
                     </div>
-                </Teleport>
+                </div>
             </AdminLayout>
         </SidebarProvider>
     </ThemeProvider>

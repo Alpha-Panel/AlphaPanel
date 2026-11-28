@@ -178,12 +178,18 @@ table > tbody > tr > td {
   --shadow-theme-xl: 0 20px 24px -4px rgb(16 24 40 / 0.08), 0 8px 8px -4px rgb(16 24 40 / 0.03);
 
   --animate-ap-in: ap-in 0.12s ease-out;
+  /* Page container: fade only. A transform there makes <main> the containing block of the page's
+     fixed modal overlays while it runs, and it re-runs every time the tab is shown again. */
+  --animate-ap-fade: ap-fade 0.12s ease-out;
   --animate-ap-pulse: ap-pulse 1.6s ease-in-out infinite;
   --animate-ap-blink: ap-pulse 1s steps(1) infinite;
 
   @keyframes ap-in {
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: none; }
+  }
+  @keyframes ap-fade {
+    from { opacity: 0; }
   }
   @keyframes ap-pulse {
     0%, 100% { opacity: 1; }
@@ -419,6 +425,23 @@ table > tbody > tr > td {
 @utility custom-scrollbar {
   &::-webkit-scrollbar { @apply size-1.5; }
   &::-webkit-scrollbar-thumb { @apply rounded-full bg-line; }
+}
+
+/*
+ * Tab-scoped page modals. A `fixed inset-0` overlay rendered by a page covers only the tab's content
+ * box (--ap-pane-*, published by useAppTabs), as it already does inside a secondary tab's iframe:
+ * the sidebar, header and tab strip stay sharp and usable. Unlayered so it beats the inset/z-index
+ * utilities; without the variables (embedded frames) the overlay spans the viewport as before.
+ */
+main[scroll-region] .fixed.inset-0 {
+  inset: var(--ap-pane-top, 0px) auto auto var(--ap-pane-left, 0px);
+  width: var(--ap-pane-width, 100%);
+  height: var(--ap-pane-height, 100%);
+  /* Tab layer: above page content (<= 60), below the header menus (110) and the sidebar drawer. */
+  z-index: 100;
+  /* The box is shorter than the window: a dialog taller than it scrolls instead of being cut off. */
+  overflow-y: auto;
+  align-items: safe center;
 }
 
 /* Server-rendered badges (enum badgeHtml(), controllers) use Bootstrap names; map them to theme tones.

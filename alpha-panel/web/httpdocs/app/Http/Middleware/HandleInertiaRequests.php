@@ -94,7 +94,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'app' => [
                 'name' => config('app.name'),
-                'logo_url' => asset('img/AlphaPanel-logo.svg'),
+                'logo_url' => asset('img/AlphaPanel-logo.svg').'?v=2',
                 'version' => $this->panelVersion(),
                 'links' => [
                     'jenkins' => config('services.jenkins_url'),

@@ -28,14 +28,20 @@
 		-server
 		Server "Cryptograph"
 	}
-	# Statik dosyalar için uzun cache (1 yıl)
+	# Vite çıktısı içerik hash'li → 1 yıl immutable güvenli
+	@hashed path /build/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	# Hash'siz statikler (logo, PWA ikonları, service-worker…): aynı URL'de içerik
+	# değişebilir; immutable verilirse PWA/tarayıcı eski logoyu 1 yıl tutar.
 	@static {
 		path *.css *.js *.mjs *.map
 		path *.png *.jpg *.jpeg *.gif *.webp *.svg *.ico
 		path *.woff *.woff2 *.ttf *.otf *.eot
 		path *.mp4 *.webm *.avif
+		not path /build/*
 	}
-	header @static Cache-Control "public, max-age=31536000, immutable"
+	header @static Cache-Control "public, max-age=86400"
 
 	# HTML için cache kapat / azalt (Laravel / PHP siteleri için güvenli)
 	@html {

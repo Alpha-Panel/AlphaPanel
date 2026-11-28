@@ -80,97 +80,95 @@
                 </div>
 
                 <!-- Edit Modal -->
-                <Teleport to="body">
-                    <Transition
-                        enter-active-class="transition ease-out duration-150"
-                        enter-from-class="opacity-0"
-                        enter-to-class="opacity-100"
-                        leave-active-class="transition ease-in duration-100"
-                        leave-from-class="opacity-100"
-                        leave-to-class="opacity-0"
+                <Transition
+                    enter-active-class="transition ease-out duration-150"
+                    enter-from-class="opacity-0"
+                    enter-to-class="opacity-100"
+                    leave-active-class="transition ease-in duration-100"
+                    leave-from-class="opacity-100"
+                    leave-to-class="opacity-0"
+                >
+                    <div
+                        v-if="editing"
+                        class="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 px-4"
+                        @click.self="closeEdit"
                     >
-                        <div
-                            v-if="editing"
-                            class="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 px-4"
-                            @click.self="closeEdit"
-                        >
-                            <div class="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
-                                <h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
-                                    {{ t('Edit') }}: {{ editing?.address }}
-                                </h3>
+                        <div class="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
+                            <h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
+                                {{ t('Edit') }}: {{ editing?.address }}
+                            </h3>
 
-                                <form @submit.prevent="saveEdit" class="space-y-4">
-                                    <div>
-                                        <label class="form-label">{{ t('Display name') }}</label>
-                                        <input v-model="editForm.display_name" type="text" class="form-input" />
-                                    </div>
+                            <form @submit.prevent="saveEdit" class="space-y-4">
+                                <div>
+                                    <label class="form-label">{{ t('Display name') }}</label>
+                                    <input v-model="editForm.display_name" type="text" class="form-input" />
+                                </div>
 
-                                    <div>
-                                        <label class="form-label">{{ t('Quota (bytes, 0 = unlimited)') }}</label>
-                                        <input v-model.number="editForm.quota_bytes" type="number" min="0" class="form-input" />
-                                    </div>
+                                <div>
+                                    <label class="form-label">{{ t('Quota (bytes, 0 = unlimited)') }}</label>
+                                    <input v-model.number="editForm.quota_bytes" type="number" min="0" class="form-input" />
+                                </div>
 
-                                    <div class="flex items-center gap-2">
-                                        <input id="mailbox-active" v-model="editForm.active" type="checkbox" />
-                                        <label for="mailbox-active" class="text-sm text-gray-700 dark:text-gray-400">{{ t('Active') }}</label>
-                                    </div>
+                                <div class="flex items-center gap-2">
+                                    <input id="mailbox-active" v-model="editForm.active" type="checkbox" />
+                                    <label for="mailbox-active" class="text-sm text-gray-700 dark:text-gray-400">{{ t('Active') }}</label>
+                                </div>
 
-                                    <div class="border-t border-gray-200 pt-4 dark:border-gray-700">
-                                        <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-400">{{ t('Change password (optional)') }}</p>
-                                        <div class="relative">
-                                            <input
-                                                v-model="editForm.new_password"
-                                                :type="showEditPassword ? 'text' : 'password'"
-                                                class="form-input pr-28"
-                                                :placeholder="t('Leave blank to keep current')"
-                                                autocomplete="new-password"
-                                            />
-                                            <div class="absolute inset-y-0 right-1 flex items-center gap-1">
-                                                <button type="button" class="pwd-icon-btn" @click="showEditPassword = !showEditPassword" :title="t('Show/Hide')">
-                                                    <i :class="showEditPassword ? 'bx bx-show' : 'bx bx-hide'"></i>
-                                                </button>
-                                                <button type="button" class="pwd-icon-btn" @click="generateEditPassword" :title="t('Generate')">
-                                                    <i class="bx bx-refresh"></i>
-                                                </button>
-                                                <button
-                                                    v-if="editGeneratedPassword"
-                                                    type="button"
-                                                    class="pwd-icon-btn"
-                                                    :class="{ 'pwd-icon-btn-success': editCopiedPassword }"
-                                                    @click="copyEditPassword"
-                                                    :title="t('Copy')"
-                                                >
-                                                    <i :class="editCopiedPassword ? 'bx bx-check' : 'bx bx-copy'"></i>
-                                                </button>
-                                            </div>
+                                <div class="border-t border-gray-200 pt-4 dark:border-gray-700">
+                                    <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-400">{{ t('Change password (optional)') }}</p>
+                                    <div class="relative">
+                                        <input
+                                            v-model="editForm.new_password"
+                                            :type="showEditPassword ? 'text' : 'password'"
+                                            class="form-input pr-28"
+                                            :placeholder="t('Leave blank to keep current')"
+                                            autocomplete="new-password"
+                                        />
+                                        <div class="absolute inset-y-0 right-1 flex items-center gap-1">
+                                            <button type="button" class="pwd-icon-btn" @click="showEditPassword = !showEditPassword" :title="t('Show/Hide')">
+                                                <i :class="showEditPassword ? 'bx bx-show' : 'bx bx-hide'"></i>
+                                            </button>
+                                            <button type="button" class="pwd-icon-btn" @click="generateEditPassword" :title="t('Generate')">
+                                                <i class="bx bx-refresh"></i>
+                                            </button>
+                                            <button
+                                                v-if="editGeneratedPassword"
+                                                type="button"
+                                                class="pwd-icon-btn"
+                                                :class="{ 'pwd-icon-btn-success': editCopiedPassword }"
+                                                @click="copyEditPassword"
+                                                :title="t('Copy')"
+                                            >
+                                                <i :class="editCopiedPassword ? 'bx bx-check' : 'bx bx-copy'"></i>
+                                            </button>
                                         </div>
-                                        <p v-if="editGeneratedPassword && !editCopiedPassword" class="mt-1 text-xs text-warning-500">
-                                            <i class="bx bx-info-circle mr-1"></i>
-                                            {{ t('Copy the password before submitting.') }}
-                                        </p>
                                     </div>
+                                    <p v-if="editGeneratedPassword && !editCopiedPassword" class="mt-1 text-xs text-warning-500">
+                                        <i class="bx bx-info-circle mr-1"></i>
+                                        {{ t('Copy the password before submitting.') }}
+                                    </p>
+                                </div>
 
-                                    <div class="flex justify-end gap-2 pt-2">
-                                        <button
-                                            type="button"
-                                            class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                                            @click="closeEdit"
-                                        >
-                                            {{ t('Cancel') }}
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
-                                            :disabled="saving"
-                                        >
-                                            {{ saving ? t('Saving...') : t('Save') }}
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button
+                                        type="button"
+                                        class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                                        @click="closeEdit"
+                                    >
+                                        {{ t('Cancel') }}
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
+                                        :disabled="saving"
+                                    >
+                                        {{ saving ? t('Saving...') : t('Save') }}
+                                    </button>
+                                </div>
+                            </form>
                         </div>
-                    </Transition>
-                </Teleport>
+                    </div>
+                </Transition>
 
                 <ConfirmDialog
                     v-model="deleteDialogOpen"

@@ -82,7 +82,7 @@
                     class="fixed inset-0 z-99999 flex items-center justify-center bg-gray-900/50 p-4"
                     @click.self="closeModal"
                 >
-                    <div class="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+                    <div class="flex max-h-full w-full max-w-3xl flex-col rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
                         <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-800">
                             <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">
                                 {{ editingRole ? t('Edit Role') : t('Create Role') }}

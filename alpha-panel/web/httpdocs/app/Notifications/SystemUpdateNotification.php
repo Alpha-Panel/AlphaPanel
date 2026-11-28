@@ -52,7 +52,7 @@ class SystemUpdateNotification extends Notification
         return (new WebPushMessage)
             ->title($this->title)
             ->body($this->body)
-            ->icon('/img/android-icon-192x192.png')
+            ->icon('/img/android-icon-192x192.png?v=2')
             ->data(['url' => $this->url])
             ->options(['TTL' => 86400]);
     }
