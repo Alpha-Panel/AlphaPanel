@@ -5,7 +5,9 @@ import logging
 import os
 import re
 import shlex
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +154,25 @@ async def ensure_compose_project_name(
 
     logger.warning("Could not resolve compose project name from any reference container")
     return None
+
+
+def materialize_php_ini_stubs(project_root: str) -> list[str]:
+    """Copy php-code-server/<ver>/php.ini.stub to php.ini where php.ini is missing.
+
+    php.ini is bind-mounted as a single file. When an update adds a new PHP version,
+    its php.ini does not exist yet and Docker would create a directory in its place,
+    so php-code-server fails to start. Existing php.ini files are never touched.
+    Supervisor confs are left alone: their presence means "version enabled".
+    """
+    created = []
+    for stub in sorted(Path(project_root, "php-code-server").glob("*/php.ini.stub")):
+        target = stub.with_name("php.ini")
+        # is_symlink: never write through a dangling link (this runs as root).
+        if not target.exists() and not target.is_symlink() and not stub.is_symlink():
+            shutil.copy2(stub, target)
+            created.append(str(target))
+            logger.info("Materialized %s from stub", target)
+    return created
 
 
 def _compose_base(project_root: str) -> str:

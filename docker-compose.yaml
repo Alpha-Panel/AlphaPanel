@@ -44,6 +44,7 @@ services:
       - ./php-code-server/8.3/fpm.d/:/etc/php/8.3/fpm/pool.d/
       - ./php-code-server/8.4/fpm.d/:/etc/php/8.4/fpm/pool.d/
       - ./php-code-server/8.5/fpm.d/:/etc/php/8.5/fpm/pool.d/
+      - ./php-code-server/8.6/fpm.d/:/etc/php/8.6/fpm/pool.d/
       - .:/docker_compose_project_root # Mount the Docker Compose project root
     depends_on:
       mysql:
@@ -104,6 +105,8 @@ services:
     build:
       context: ./frankenphp
       dockerfile: Dockerfile
+      args:
+        PHP_VERSION: ${FRANKENPHP_PHP_VERSION:-8.5}
     container_name: frankenphp
     hostname: frankenphp
     working_dir: /var/www/vhosts
@@ -144,6 +147,7 @@ services:
         - ./php-code-server/8.3/fpm.d/:/etc/php/8.3/fpm/pool.d/
         - ./php-code-server/8.4/fpm.d/:/etc/php/8.4/fpm/pool.d/
         - ./php-code-server/8.5/fpm.d/:/etc/php/8.5/fpm/pool.d/
+        - ./php-code-server/8.6/fpm.d/:/etc/php/8.6/fpm/pool.d/
         - ./frankenphp/imagick-policy.xml:/etc/ImageMagick-6/policy.xml
     networks:
       - vhost_network
@@ -163,7 +167,7 @@ services:
       - "443:443"
 
   crowdsec:
-    image: crowdsecurity/crowdsec:v1.8.1
+    image: crowdsecurity/crowdsec:v1.8.2
     container_name: crowdsec
     restart: unless-stopped
     depends_on:
@@ -188,6 +192,31 @@ services:
       - "127.0.0.1:8080:8080"
     networks:
       - vhost_network
+
+  # One-shot: runs to completion before php-code-server starts, then stays "exited".
+  # php-code-server bind-mounts every <ver>/php.ini as a single file, but git only
+  # tracks php.ini.stub. After a plain `git pull` that adds a PHP version the file is
+  # missing, Docker creates a directory in its place and php-code-server cannot start
+  # ("not a directory"). This copies each missing php.ini from its stub and removes
+  # such an empty directory first. An existing php.ini is never touched.
+  php-ini-init:
+    image: alphapanel/frankenphp:local
+    pull_policy: never
+    container_name: php-ini-init
+    restart: "no"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        for stub in /work/*/php.ini.stub; do
+          [ -f "$$stub" ] || continue
+          ini="$${stub%.stub}"
+          if [ -d "$$ini" ]; then rmdir "$$ini"; fi
+          [ -e "$$ini" ] || cp "$$stub" "$$ini"
+        done
+    volumes:
+      - ./php-code-server:/work
 
   php-code-server:
     build:
@@ -214,6 +243,7 @@ services:
       - ./php-code-server/8.3/fpm.d:/etc/php/8.3/fpm/pool.d/
       - ./php-code-server/8.4/fpm.d/:/etc/php/8.4/fpm/pool.d/
       - ./php-code-server/8.5/fpm.d/:/etc/php/8.5/fpm/pool.d/
+      - ./php-code-server/8.6/fpm.d/:/etc/php/8.6/fpm/pool.d/
 
       - ./php-code-server/7.0/php.ini:/etc/php/7.0/fpm/php.ini
       - ./php-code-server/7.1/php.ini:/etc/php/7.1/fpm/php.ini
@@ -226,6 +256,7 @@ services:
       - ./php-code-server/8.3/php.ini:/etc/php/8.3/fpm/php.ini
       - ./php-code-server/8.4/php.ini:/etc/php/8.4/fpm/php.ini
       - ./php-code-server/8.5/php.ini:/etc/php/8.5/fpm/php.ini
+      - ./php-code-server/8.6/php.ini:/etc/php/8.6/fpm/php.ini
 
       - ./ftp-config/users.env:/etc/users.env:ro
       - ./code-server/data:/root
@@ -242,6 +273,8 @@ services:
       - ./scripts/backup:/opt/backup
       - ./frankenphp/imagick-policy.xml:/etc/ImageMagick-6/policy.xml
     depends_on:
+      php-ini-init:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
       redis:
@@ -578,7 +611,7 @@ services:
       - vhost_network
 
   portainer:
-    image: portainer/portainer-ce:2.39.5
+    image: portainer/portainer-ce:2.39.9
     restart: always
     container_name: portainer
     # Portainer 2.39 refuses /api/users/admin/init without the one-off setup token it
@@ -598,7 +631,7 @@ services:
       - vhost_network
 
   portainer_agent:
-    image: portainer/agent:2.39.5-alpine
+    image: portainer/agent:2.39.9-alpine
     container_name: portainer-agent
     restart: always
     volumes:

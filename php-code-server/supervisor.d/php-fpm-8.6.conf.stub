@@ -1,0 +1,5 @@
+[program:php8.6-fpm]
+command=/usr/sbin/php-fpm8.6 --nodaemonize --fpm-config /etc/php/8.6/fpm/php-fpm.conf
+autorestart=true
+stdout_logfile=/var/log/php8.6-fpm.log
+stderr_logfile=/var/log/php8.6-fpm.err

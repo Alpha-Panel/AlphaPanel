@@ -21,6 +21,7 @@ class PhpVersionSeeder extends Seeder
             ['slug' => '8.3', 'fpm_pool_dir' => '/etc/php/8.3/fpm/pool.d', 'fpm_service_name' => 'php8.3-fpm', 'sort_order' => 83, 'is_enabled' => false],
             ['slug' => '8.4', 'fpm_pool_dir' => '/etc/php/8.4/fpm/pool.d', 'fpm_service_name' => 'php8.4-fpm', 'sort_order' => 84, 'is_enabled' => false],
             ['slug' => '8.5', 'fpm_pool_dir' => '/etc/php/8.5/fpm/pool.d', 'fpm_service_name' => 'php8.5-fpm', 'sort_order' => 85, 'is_enabled' => false],
+            ['slug' => '8.6', 'fpm_pool_dir' => '/etc/php/8.6/fpm/pool.d', 'fpm_service_name' => 'php8.6-fpm', 'sort_order' => 86, 'is_enabled' => false],
         ];
 
         foreach ($versions as $version) {

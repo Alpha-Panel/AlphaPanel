@@ -1,6 +1,12 @@
-fastapi==0.115.0
+fastapi==0.165.0
+# Pinned explicitly: fastapi only sets a floor (>=1.6.0). 0.38.6 (pulled in by
+# fastapi 0.115) carried 7 advisories; keep this in step with fastapi bumps.
+starlette==1.10.0
 uvicorn[standard]==0.30.0
 httpx==0.27.0
 python-dotenv==1.2.2
 sse-starlette==2.1.0
 pydantic-settings==2.5.2
+# Transitive, not pinned by the packages above: floor it past CVE-2025-43859
+# (malformed chunked-encoding bodies accepted, request smuggling).
+h11>=0.16.0

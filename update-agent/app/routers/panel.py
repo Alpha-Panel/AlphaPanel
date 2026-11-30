@@ -12,6 +12,7 @@ from app.services.panel_ops import (
     compose_up,
     ensure_compose_project_name,
     ensure_https_git_remote,
+    materialize_php_ini_stubs,
     run_cmd,
 )
 from app.services.task_manager import TaskStatus, task_manager
@@ -78,6 +79,13 @@ async def _perform_panel_update(task_id: str, settings: Settings) -> None:
             # Try to bring panel back up
             await compose_exec("alpha_panel_web", "php artisan up", project_root, timeout=30)
             return
+
+        # A newly added PHP version ships only php.ini.stub; create its php.ini before
+        # compose up, or Docker bind-mounts a directory there and php-code-server dies.
+        try:
+            materialize_php_ini_stubs(project_root)
+        except OSError as exc:
+            logger.warning("Could not materialize php.ini stubs: %s", exc)
 
         # Step 3: Composer install
         task_manager.update_task(task_id, steps[2][0], steps[2][1], TaskStatus.IN_PROGRESS)

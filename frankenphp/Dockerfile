@@ -1,8 +1,14 @@
 # syntax=docker/dockerfile:1
 
-ARG FRANKENPHP_VERSION=1.13.6
+ARG FRANKENPHP_VERSION=1.14.0
 ARG CADDY_VERSION=2.11.9
-FROM dunglas/frankenphp:${FRANKENPHP_VERSION}-builder-php8.5-bookworm AS builder
+# Stays on 8.5. FrankenPHP 1.14.0 ships PHP 8.6 images, but as of 2026-11-30 the
+# PECL releases this image installs do not build on 8.6: memcached 3.4.0 failed
+# here (XtOffsetOf/zval_dtor, removed in 8.6; fixed on its master, unreleased), and
+# redis 6.3.0 and imagick 3.8.1 still use the same removed APIs. To retry later:
+# FRANKENPHP_PHP_VERSION=8.6 in .env, then docker compose build frankenphp.
+ARG PHP_VERSION=8.5
+FROM dunglas/frankenphp:${FRANKENPHP_VERSION}-builder-php${PHP_VERSION}-bookworm AS builder
 ARG FRANKENPHP_VERSION
 ARG CADDY_VERSION
 
@@ -40,14 +46,14 @@ RUN CGO_ENABLED=1 \
         --with github.com/lanrat/caddy-dynamic-remoteip@v0.0.0-20231007025615-f72ed4fc7b9c \
         --with github.com/corazawaf/coraza-caddy/v2@v2.6.2
 
-FROM dunglas/frankenphp:${FRANKENPHP_VERSION}-php8.5-bookworm
+FROM dunglas/frankenphp:${FRANKENPHP_VERSION}-php${PHP_VERSION}-bookworm
 
 COPY --from=builder /usr/local/bin/frankenphp /usr/local/bin/frankenphp
 
 # Refresh install-php-extensions to the latest 2.x. The copy bundled in the base
-# image resolves `memcached` to a PECL version with no REST metadata on PHP 8.5
+# image resolves `memcached` to a PECL version with no REST metadata on PHP 8.5+
 # ("Package memcached Version 3.4.0 does not have REST xml available" → install
-# failed). The current 2.x installer builds memcached from source for PHP 8.5.
+# failed). The current 2.x installer builds memcached from source.
 COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
 
 # pecl_http (`http` + `raphf`) is deliberately not installed in this image. With it
@@ -109,10 +115,27 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends docker-ce-cli vim openssh-client git default-mysql-client postgresql-client-18 \
  && rm -rf /var/lib/apt/lists/*
 
-# Node.js 22.x (Vite 7+ requires Node.js 20.19+ or 22.12+)
-RUN curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
- && apt-get install -y nodejs \
- && rm -rf /var/lib/apt/lists/*
+# Node.js 26 LTS from the official nodejs.org archive, checksum-pinned. 26.13.1 is
+# the 2026-11-11 security release (HTTP/2, Brotli, undici). To bump: change the
+# version in the URL and both hashes from https://nodejs.org/dist/vX.Y.Z/SHASUMS256.txt.
+# The same block lives in php-code-server/Dockerfile; keep them identical.
+# libatomic1: the official binary links libatomic.so.1 and a tarball brings no
+# package dependencies (the NodeSource .deb used to pull it in).
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends libatomic1; \
+    rm -rf /var/lib/apt/lists/*; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) arch=x64;   sha=518674de2b621728a5e4486f5fb3b7d2900bb3cc4aa97969edaa463db99f9778 ;; \
+      arm64) arch=arm64; sha=80a330b35415382878df18d41afbd106ea89bfb3be0087d6608e289a14c5cc7d ;; \
+      *) echo "Unsupported architecture for Node.js" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSLo /tmp/node.tar.gz "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-${arch}.tar.gz"; \
+    echo "${sha}  /tmp/node.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
+        --exclude CHANGELOG.md --exclude LICENSE --exclude README.md; \
+    rm /tmp/node.tar.gz; \
+    node --version; npm --version
 
 RUN mkdir -p /etc/supervisor/conf.d /var/log/supervisor /var/run
 
