@@ -21,7 +21,7 @@ class TwoFactorAuthController extends Controller
     {
         $user = $request->user();
 
-        if (! $user || ! $user->otp || $request->session()->get('otp')) {
+        if (! $user || ! $user->otp || $request->session()->get('otp') || ! $user->hasSecondFactor()) {
             return redirect()->route('home');
         }
 

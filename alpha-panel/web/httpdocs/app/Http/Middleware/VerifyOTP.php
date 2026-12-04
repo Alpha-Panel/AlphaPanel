@@ -42,6 +42,10 @@ class VerifyOTP
             return $next($request);
         }
 
+        if (! Auth::user()->hasSecondFactor()) {
+            return $next($request);
+        }
+
         if ($request->header('X-Inertia')) {
             return Inertia::location(route('otp.challenge'));
         }

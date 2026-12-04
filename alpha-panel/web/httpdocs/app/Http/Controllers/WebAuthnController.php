@@ -39,7 +39,7 @@ class WebAuthnController extends Controller
             ]);
         }
 
-        if (! $user->hasPasskeysEnabled() && ! $user->two_factor_confirmed && $user->two_factor_secret === null) {
+        if (! $user->hasSecondFactor()) {
             $user->otp = false;
             $user->save();
         }

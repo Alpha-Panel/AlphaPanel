@@ -64,6 +64,15 @@ class User extends Authenticatable implements PasskeyUser
         return $service->isActive() && $service->impersonator()?->id === $this->id;
     }
 
+    /**
+     * Whether the user still has a factor the session challenge can verify.
+     * An unconfirmed TOTP secret does not count.
+     */
+    public function hasSecondFactor(): bool
+    {
+        return (bool) $this->two_factor_confirmed || $this->hasPasskeysEnabled();
+    }
+
     public function confirmTwoFactorAuth(string $code): bool
     {
         $codeIsValid = app(TwoFactorAuthenticationProvider::class)
