@@ -60,15 +60,15 @@ Behavior:
 
 ## API Endpoints
 
-Under `api/v1` (session-authenticated; write actions admin-only):
+Under `api` (session-authenticated; write actions admin-only):
 
-- `GET /api/v1/domains`
-- `GET /api/v1/domains/{domain}`
-- `POST /api/v1/domains`
-- `PUT|PATCH /api/v1/domains/{domain}`
-- `DELETE /api/v1/domains/{domain}`
-- `POST /api/v1/apply/preview`
-- `POST /api/v1/apply`
+- `GET /api/domains`
+- `GET /api/domains/{domain}`
+- `POST /api/domains`
+- `PUT|PATCH /api/domains/{domain}`
+- `DELETE /api/domains/{domain}`
+- `POST /api/apply/preview`
+- `POST /api/apply`
 
 ## Web Pages
 

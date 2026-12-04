@@ -17,7 +17,7 @@ class SslApiTest extends TestCase
         $domain = Domain::factory()->create(['owner_user_id' => $user->id]);
 
         $this->withToken($user->createToken('t', ['domains:write'])->plainTextToken)
-            ->getJson("/api/v1/domains/{$domain->id}/ssl")
+            ->getJson("/api/domains/{$domain->id}/ssl")
             ->assertStatus(403);
     }
 
@@ -27,7 +27,7 @@ class SslApiTest extends TestCase
         $domain = Domain::factory()->create(['owner_user_id' => $user->id]);
 
         $this->withToken($user->createToken('t', ['domains:read'])->plainTextToken)
-            ->getJson("/api/v1/domains/{$domain->id}/ssl")
+            ->getJson("/api/domains/{$domain->id}/ssl")
             ->assertStatus(200)
             ->assertJsonStructure(['data']);
     }

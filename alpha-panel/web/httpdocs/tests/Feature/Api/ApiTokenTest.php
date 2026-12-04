@@ -17,7 +17,7 @@ class ApiTokenTest extends TestCase
         $user->createToken('my-token', ['domains:read']);
 
         $response = $this->withToken($user->createToken('test', ['*'])->plainTextToken)
-            ->getJson('/api/v1/api-tokens');
+            ->getJson('/api/api-tokens');
 
         $response->assertStatus(200)->assertJsonStructure(['data']);
     }
@@ -27,7 +27,7 @@ class ApiTokenTest extends TestCase
         $user = User::factory()->admin()->create();
 
         $response = $this->withToken($user->createToken('main', ['*'])->plainTextToken)
-            ->postJson('/api/v1/api-tokens', [
+            ->postJson('/api/api-tokens', [
                 'name' => 'AlphaCenter',
                 'abilities' => ['domains:read', 'domains:write'],
                 'expires_at' => null,
@@ -44,7 +44,7 @@ class ApiTokenTest extends TestCase
         $target = $user->createToken('target', ['domains:read']);
 
         $response = $this->withToken($main->plainTextToken)
-            ->deleteJson('/api/v1/api-tokens/'.$target->accessToken->id);
+            ->deleteJson('/api/api-tokens/'.$target->accessToken->id);
 
         $response->assertStatus(204);
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $target->accessToken->id]);
@@ -57,7 +57,7 @@ class ApiTokenTest extends TestCase
         $target = $user->createToken('target', ['domains:read']);
 
         $response = $this->withToken($main->plainTextToken)
-            ->postJson('/api/v1/api-tokens/'.$target->accessToken->id.'/ip-rules', [
+            ->postJson('/api/api-tokens/'.$target->accessToken->id.'/ip-rules', [
                 'ip_cidr' => '192.168.0.0/24',
                 'description' => 'Office',
             ]);

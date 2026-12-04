@@ -13,14 +13,14 @@ class DomainApiTest extends TestCase
 
     public function test_list_domains_requires_authentication(): void
     {
-        $this->getJson('/api/v1/domains')->assertStatus(401);
+        $this->getJson('/api/domains')->assertStatus(401);
     }
 
     public function test_list_domains_requires_correct_ability(): void
     {
         $user = User::factory()->admin()->create();
         $this->withToken($user->createToken('t', ['domains:write'])->plainTextToken)
-            ->getJson('/api/v1/domains')
+            ->getJson('/api/domains')
             ->assertStatus(403);
     }
 
@@ -30,7 +30,7 @@ class DomainApiTest extends TestCase
         Domain::factory(3)->create(['owner_user_id' => $user->id]);
 
         $this->withToken($user->createToken('t', ['domains:read'])->plainTextToken)
-            ->getJson('/api/v1/domains')
+            ->getJson('/api/domains')
             ->assertStatus(200)
             ->assertJsonStructure(['data', 'meta' => ['total', 'current_page', 'last_page', 'per_page']]);
     }
@@ -41,7 +41,7 @@ class DomainApiTest extends TestCase
         $domain = Domain::factory()->create(['owner_user_id' => $user->id]);
 
         $this->withToken($user->createToken('t', ['domains:read'])->plainTextToken)
-            ->getJson("/api/v1/domains/{$domain->id}")
+            ->getJson("/api/domains/{$domain->id}")
             ->assertStatus(200)
             ->assertJsonPath('data.id', $domain->id)
             ->assertJsonPath('data.fqdn', $domain->fqdn);
@@ -53,7 +53,7 @@ class DomainApiTest extends TestCase
         $domain = Domain::factory()->create(['owner_user_id' => $user->id]);
 
         $this->withToken($user->createToken('t', ['domains:read'])->plainTextToken)
-            ->deleteJson("/api/v1/domains/{$domain->id}")
+            ->deleteJson("/api/domains/{$domain->id}")
             ->assertStatus(403);
     }
 
@@ -62,7 +62,7 @@ class DomainApiTest extends TestCase
         $user = User::factory()->admin()->create();
 
         $this->withToken($user->createToken('t', ['domains:read'])->plainTextToken)
-            ->getJson('/api/v1/domains/search?q=example')
+            ->getJson('/api/domains/search?q=example')
             ->assertStatus(200)
             ->assertJsonStructure(['data']);
     }

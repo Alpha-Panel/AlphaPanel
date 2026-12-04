@@ -12,7 +12,7 @@ class PingTest extends TestCase
 
     public function test_ping_requires_authentication(): void
     {
-        $response = $this->getJson('/api/v1/ping');
+        $response = $this->getJson('/api/ping');
         $response->assertStatus(401);
     }
 
@@ -21,7 +21,7 @@ class PingTest extends TestCase
         $user = User::factory()->admin()->create();
         $token = $user->createToken('test', ['*'])->plainTextToken;
 
-        $response = $this->withToken($token)->getJson('/api/v1/ping');
+        $response = $this->withToken($token)->getJson('/api/ping');
 
         $response->assertStatus(200)
             ->assertJsonStructure(['data' => ['panel_version', 'php_version', 'timestamp']]);

@@ -387,7 +387,7 @@ const addingRule = ref(false);
 
 async function fetchTokens(): Promise<void> {
     try {
-        const res = await axios.get('/api/v1/api-tokens');
+        const res = await axios.get('/api/api-tokens');
         tokens.value = res.data.data;
     } finally {
         loading.value = false;
@@ -408,7 +408,7 @@ async function createToken(): Promise<void> {
             abilities: createForm.value.abilities,
             expires_at: createForm.value.expires_at || null,
         };
-        const res = await axios.post('/api/v1/api-tokens', payload);
+        const res = await axios.post('/api/api-tokens', payload);
         tokens.value.unshift({ ...res.data.data, ip_rule_count: 0 });
         showCreateModal.value = false;
         newTokenPlaintext.value = res.data.data.token;
@@ -424,7 +424,7 @@ async function createToken(): Promise<void> {
 async function deleteToken(token: ApiToken): Promise<void> {
     if (!confirm(t('Delete token ":name"?', { name: token.name }))) return;
     try {
-        await axios.delete(`/api/v1/api-tokens/${token.id}`);
+        await axios.delete(`/api/api-tokens/${token.id}`);
         tokens.value = tokens.value.filter((t) => t.id !== token.id);
         addToast('success', t('Token deleted.'));
     } catch {
@@ -443,7 +443,7 @@ async function openIpRulesModal(token: ApiToken): Promise<void> {
     activeToken.value = token;
     ipRuleForm.value = { ip_cidr: '', description: '' };
     showIpRulesModal.value = true;
-    const res = await axios.get(`/api/v1/api-tokens/${token.id}/ip-rules`);
+    const res = await axios.get(`/api/api-tokens/${token.id}/ip-rules`);
     ipRules.value = res.data.data;
 }
 
@@ -451,7 +451,7 @@ async function addIpRule(): Promise<void> {
     if (!activeToken.value) return;
     addingRule.value = true;
     try {
-        const res = await axios.post(`/api/v1/api-tokens/${activeToken.value.id}/ip-rules`, ipRuleForm.value);
+        const res = await axios.post(`/api/api-tokens/${activeToken.value.id}/ip-rules`, ipRuleForm.value);
         ipRules.value.push(res.data.data);
         activeToken.value.ip_rule_count++;
         const idx = tokens.value.findIndex((t) => t.id === activeToken.value!.id);
@@ -468,7 +468,7 @@ async function addIpRule(): Promise<void> {
 async function deleteIpRule(rule: IpRule): Promise<void> {
     if (!activeToken.value) return;
     try {
-        await axios.delete(`/api/v1/api-tokens/${activeToken.value.id}/ip-rules/${rule.id}`);
+        await axios.delete(`/api/api-tokens/${activeToken.value.id}/ip-rules/${rule.id}`);
         ipRules.value = ipRules.value.filter((r) => r.id !== rule.id);
         activeToken.value.ip_rule_count--;
         const idx = tokens.value.findIndex((t) => t.id === activeToken.value!.id);

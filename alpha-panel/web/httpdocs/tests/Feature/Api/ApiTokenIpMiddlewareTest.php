@@ -16,7 +16,7 @@ class ApiTokenIpMiddlewareTest extends TestCase
         $user = User::factory()->admin()->create();
         $token = $user->createToken('test', ['*'])->plainTextToken;
 
-        $response = $this->withToken($token)->getJson('/api/v1/ping');
+        $response = $this->withToken($token)->getJson('/api/ping');
 
         $response->assertStatus(200);
     }
@@ -31,7 +31,7 @@ class ApiTokenIpMiddlewareTest extends TestCase
             'ip_cidr' => '127.0.0.1/32',
         ]);
 
-        $response = $this->withToken($pat->plainTextToken)->getJson('/api/v1/ping');
+        $response = $this->withToken($pat->plainTextToken)->getJson('/api/ping');
 
         $response->assertStatus(200);
     }
@@ -46,7 +46,7 @@ class ApiTokenIpMiddlewareTest extends TestCase
             'ip_cidr' => '10.0.0.0/8',
         ]);
 
-        $response = $this->withToken($pat->plainTextToken)->getJson('/api/v1/ping');
+        $response = $this->withToken($pat->plainTextToken)->getJson('/api/ping');
 
         // Test runner IP is 127.0.0.1 which is outside 10.0.0.0/8
         $response->assertStatus(403)

@@ -31,7 +31,7 @@ class SendWebhookJob implements ShouldQueue
         $deliveryId = Str::uuid()->toString();
         $payload = [
             'event' => $this->event,
-            'panel_id' => substr(md5(config('app.key')), 0, 16),
+            'panel_id' => \App\Http\Controllers\Api\V1\HandshakeController::panelId(),
             'timestamp' => now()->toIso8601String(),
             'data' => $this->data,
         ];

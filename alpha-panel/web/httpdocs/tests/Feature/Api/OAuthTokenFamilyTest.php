@@ -36,7 +36,7 @@ class OAuthTokenFamilyTest extends TestCase
             'expires_at' => now()->addSeconds(90),
         ]);
 
-        return $this->postJson('/api/v1/auth/token', [
+        return $this->postJson('/api/auth/token', [
             'code' => $code,
             'redirect_uri' => self::CENTER_REDIRECT,
             'device_name' => $device,
@@ -72,9 +72,9 @@ class OAuthTokenFamilyTest extends TestCase
         $tokens = $this->exchange($user, ['domains:read']);
 
         $this->assertSame(['domains:read'], $tokens['scopes']);
-        $this->withToken($tokens['access_token'])->getJson('/api/v1/dashboard')->assertStatus(403);
+        $this->withToken($tokens['access_token'])->getJson('/api/dashboard')->assertStatus(403);
 
-        $refreshed = $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $tokens['refresh_token']])->assertOk()->json();
+        $refreshed = $this->postJson('/api/auth/refresh', ['refresh_token' => $tokens['refresh_token']])->assertOk()->json();
 
         $this->assertSame(['domains:read'], $refreshed['scopes']);
         $this->assertSame(['domains:read'], PersonalAccessToken::findToken($refreshed['access_token'])->abilities);
@@ -84,11 +84,11 @@ class OAuthTokenFamilyTest extends TestCase
     {
         $user = User::factory()->create();
         $first = $this->exchange($user);
-        $second = $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $first['refresh_token']])->assertOk()->json();
+        $second = $this->postJson('/api/auth/refresh', ['refresh_token' => $first['refresh_token']])->assertOk()->json();
 
-        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $first['refresh_token']])->assertStatus(401);
+        $this->postJson('/api/auth/refresh', ['refresh_token' => $first['refresh_token']])->assertStatus(401);
 
-        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $second['refresh_token']])->assertStatus(401);
+        $this->postJson('/api/auth/refresh', ['refresh_token' => $second['refresh_token']])->assertStatus(401);
         $this->assertNull(PersonalAccessToken::findToken($second['access_token']));
     }
 
@@ -98,17 +98,17 @@ class OAuthTokenFamilyTest extends TestCase
         $phone = $this->exchange($user, null, 'phone');
         $center = $this->exchange($user, null, 'center');
 
-        $this->withToken($phone['access_token'])->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->withToken($phone['access_token'])->postJson('/api/auth/logout')->assertNoContent();
 
-        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $phone['refresh_token']])->assertStatus(401);
-        $this->postJson('/api/v1/auth/refresh', ['refresh_token' => $center['refresh_token']])->assertOk();
+        $this->postJson('/api/auth/refresh', ['refresh_token' => $phone['refresh_token']])->assertStatus(401);
+        $this->postJson('/api/auth/refresh', ['refresh_token' => $center['refresh_token']])->assertOk();
     }
 
     public function test_handshake_requires_admin(): void
     {
         $token = User::factory()->create()->createToken('t', ['*'])->plainTextToken;
 
-        $this->withToken($token)->postJson('/api/v1/handshake/webhook', [
+        $this->withToken($token)->postJson('/api/handshake/webhook', [
             'webhook_url' => 'https://center.example.com/webhooks/panel/x',
             'webhook_secret' => Str::random(48),
         ])->assertForbidden();
@@ -119,7 +119,7 @@ class OAuthTokenFamilyTest extends TestCase
         $user = User::factory()->admin()->create();
         $tokens = $this->exchange($user);
 
-        $this->withToken($tokens['access_token'])->postJson('/api/v1/handshake/webhook', [
+        $this->withToken($tokens['access_token'])->postJson('/api/handshake/webhook', [
             'webhook_url' => 'https://center.example.com/webhooks/panel/x',
             'webhook_secret' => Str::random(48),
         ])->assertOk()
@@ -134,7 +134,7 @@ class OAuthTokenFamilyTest extends TestCase
     {
         $token = User::factory()->admin()->create()->createToken('t', ['*'])->plainTextToken;
 
-        $this->withToken($token)->postJson('/api/v1/handshake/webhook', [
+        $this->withToken($token)->postJson('/api/handshake/webhook', [
             'webhook_url' => 'http://center.example.com/hook',
             'webhook_secret' => 'short',
         ])->assertUnprocessable()->assertJsonValidationErrors(['webhook_url', 'webhook_secret']);

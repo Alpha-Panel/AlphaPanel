@@ -105,7 +105,7 @@ class MobileOAuthPkceTest extends TestCase
         $verifier = Str::random(64);
         $code = $this->codeFor($user, $this->challengeFor($verifier));
 
-        $this->postJson('/api/v1/auth/token', [
+        $this->postJson('/api/auth/token', [
             'code' => $code,
             'redirect_uri' => self::APP_REDIRECT,
             'code_verifier' => $verifier,
@@ -120,9 +120,9 @@ class MobileOAuthPkceTest extends TestCase
         $user = User::factory()->create();
         $code = $this->codeFor($user, $this->challengeFor(Str::random(64)));
 
-        $this->postJson('/api/v1/auth/token', ['code' => $code, 'redirect_uri' => self::APP_REDIRECT, 'code_verifier' => Str::random(64)])
+        $this->postJson('/api/auth/token', ['code' => $code, 'redirect_uri' => self::APP_REDIRECT, 'code_verifier' => Str::random(64)])
             ->assertStatus(401);
-        $this->postJson('/api/v1/auth/token', ['code' => $code, 'redirect_uri' => self::APP_REDIRECT])
+        $this->postJson('/api/auth/token', ['code' => $code, 'redirect_uri' => self::APP_REDIRECT])
             ->assertStatus(401);
     }
 
@@ -133,8 +133,8 @@ class MobileOAuthPkceTest extends TestCase
         $code = $this->codeFor($user, $this->challengeFor($verifier));
         $payload = ['code' => $code, 'redirect_uri' => self::APP_REDIRECT, 'code_verifier' => $verifier];
 
-        $this->postJson('/api/v1/auth/token', $payload)->assertOk();
-        $this->postJson('/api/v1/auth/token', $payload)->assertStatus(401);
+        $this->postJson('/api/auth/token', $payload)->assertOk();
+        $this->postJson('/api/auth/token', $payload)->assertStatus(401);
     }
 
     public function test_confidential_client_without_challenge_still_works(): void
@@ -142,7 +142,7 @@ class MobileOAuthPkceTest extends TestCase
         $user = User::factory()->create();
         $code = $this->codeFor($user, null, 'https://center.example.com/callback');
 
-        $this->postJson('/api/v1/auth/token', ['code' => $code, 'redirect_uri' => 'https://center.example.com/callback'])
+        $this->postJson('/api/auth/token', ['code' => $code, 'redirect_uri' => 'https://center.example.com/callback'])
             ->assertOk();
     }
 
@@ -151,7 +151,7 @@ class MobileOAuthPkceTest extends TestCase
         $user = User::factory()->admin()->create();
         $token = $user->createToken('app', ['*'])->plainTextToken;
 
-        $this->withToken($token)->getJson('/api/v1/me')
+        $this->withToken($token)->getJson('/api/me')
             ->assertOk()
             ->assertJsonPath('data.id', $user->id)
             ->assertJsonPath('data.is_admin', true)
@@ -160,6 +160,6 @@ class MobileOAuthPkceTest extends TestCase
 
     public function test_me_requires_authentication(): void
     {
-        $this->getJson('/api/v1/me')->assertStatus(401);
+        $this->getJson('/api/me')->assertStatus(401);
     }
 }
