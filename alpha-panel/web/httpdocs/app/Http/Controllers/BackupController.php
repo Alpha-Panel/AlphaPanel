@@ -8,6 +8,7 @@ use App\Jobs\BackupUploadJob;
 use App\Models\AuditLog;
 use App\Models\BackupRun;
 use App\Models\BackupSetting;
+use App\Services\Backup\BackupControlService;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -132,25 +133,9 @@ class BackupController extends Controller
             ->with('success', __('Google Drive connected successfully.'));
     }
 
-    public function disconnect(Request $request): RedirectResponse
+    public function disconnect(Request $request, BackupControlService $backups): RedirectResponse
     {
-        $settings = BackupSetting::instance();
-        $previousEmail = $settings->connected_email;
-
-        $settings->update([
-            'google_access_token' => null,
-            'google_refresh_token' => null,
-            'google_token_expires_at' => null,
-            'connected_email' => null,
-            'drive_folder_id' => null,
-            'drive_folder_name' => null,
-        ]);
-
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'action' => 'backup_google_disconnected',
-            'summary' => 'Disconnected Google Drive: '.($previousEmail ?? 'unknown'),
-        ]);
+        $backups->disconnect($request->user());
 
         return redirect()->route('backups.index')
             ->with('success', __('Google Drive disconnected.'));
@@ -309,46 +294,13 @@ class BackupController extends Controller
             ->with('success', __('Backup cancelled.'));
     }
 
-    public function restart(Request $request): RedirectResponse
+    public function restart(Request $request, BackupControlService $backups): RedirectResponse
     {
-        $settings = BackupSetting::instance();
-
-        if (! $settings->isConnected()) {
-            return redirect()->route('backups.index')
-                ->with('error', __('Google Drive is not connected.'));
+        try {
+            $backups->restart($request->user());
+        } catch (\RuntimeException $e) {
+            return redirect()->route('backups.index')->with('error', $e->getMessage());
         }
-
-        if (! $settings->drive_folder_id) {
-            return redirect()->route('backups.index')
-                ->with('error', __('No backup folder selected.'));
-        }
-
-        // Cancel any active runs
-        BackupRun::whereIn('status', ['uploading', 'running'])
-            ->each(function (BackupRun $run): void {
-                $run->update([
-                    'status' => 'cancelled',
-                    'finished_at' => now(),
-                    'error_message' => __('Cancelled for restart'),
-                ]);
-
-                BackupProgress::dispatch($run->id, $run->progress_percent, __('Backup cancelled for restart'), 'cancelled');
-            });
-
-        $run = BackupRun::create([
-            'type' => 'manual',
-            'status' => 'running',
-            'started_at' => now(),
-            'triggered_by' => $request->user()->id,
-        ]);
-
-        BackupUploadJob::dispatch(backupRunId: $run->id);
-
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'action' => 'backup_restarted',
-            'summary' => 'Backup restarted by user',
-        ]);
 
         return redirect()->route('backups.index')
             ->with('success', __('Backup restarted. You can track progress below.'));

@@ -51,10 +51,12 @@ use App\Http\Controllers\Api\V1\TerminalLogController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\WafRuleController;
 use App\Http\Controllers\Api\V1\WebhookController;
+use App\Http\Controllers\DockerHubController as DockerHubWebController;
 use App\Http\Controllers\DockerProjectController as DockerProjectWebController;
 use App\Http\Controllers\DockerProjectDomainBindingController;
 use App\Http\Controllers\DockerProjectFileController;
 use App\Http\Controllers\DomainController as DomainWebController;
+use App\Http\Controllers\FirewallController as FirewallWebController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PhpVersionController as PhpVersionWebController;
 use App\Http\Controllers\PostgresDatabaseController;
@@ -384,7 +386,7 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
         Route::get('/search', [DockerHubController::class, 'search'])->middleware('ability:docker:read');
         Route::get('/popular', [DockerHubController::class, 'popular'])->middleware('ability:docker:read');
         Route::get('/tags', [DockerHubController::class, 'tags'])->middleware('ability:docker:read');
-        Route::get('/image-config', [DockerHubController::class, 'imageConfig'])->middleware('ability:docker:read');
+        Route::get('/image-config', [DockerHubWebController::class, 'imageConfig'])->middleware('ability:docker:read');
     });
 
     // ── Terminal ─────────────────────────────────────────────────────────────
@@ -400,7 +402,7 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
         Route::middleware('permission:panel.firewall.view')->group(function (): void {
             Route::get('/', [FirewallController::class, 'index'])->middleware('ability:security:read');
             Route::get('/data', [FirewallController::class, 'data'])->middleware('ability:security:read');
-            Route::get('/preview', [FirewallController::class, 'preview'])->middleware('ability:security:read');
+            Route::get('/preview', [FirewallWebController::class, 'preview'])->middleware('ability:security:read');
         });
         Route::middleware('permission:panel.firewall.manage')->group(function (): void {
             Route::post('/', [FirewallController::class, 'store'])->middleware('ability:security:write');
@@ -431,7 +433,7 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
     // ── Security — CrowdSec ───────────────────────────────────────────────────
     Route::prefix('security/crowdsec')->middleware('permission:panel.crowdsec.view')->group(function (): void {
         Route::get('/', [CrowdSecController::class, 'index'])->middleware('ability:security:read');
-        Route::get('/data', [CrowdSecController::class, 'data'])->middleware('ability:security:read');
+        Route::get('/data', [CrowdSecController::class, 'details'])->middleware('ability:security:read');
         Route::get('/decisions', [CrowdSecController::class, 'decisions'])->middleware('ability:security:read');
     });
 

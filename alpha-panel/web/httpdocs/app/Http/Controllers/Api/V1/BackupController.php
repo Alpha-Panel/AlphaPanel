@@ -6,6 +6,7 @@ use App\Jobs\BackupUploadJob;
 use App\Models\AuditLog;
 use App\Models\BackupRun;
 use App\Models\BackupSetting;
+use App\Services\Backup\BackupControlService;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -120,5 +121,23 @@ class BackupController extends ApiController
         $folder = $drive->createFolder($request->input('name'));
 
         return response()->json(['data' => $folder], 201);
+    }
+
+    public function disconnect(Request $request, BackupControlService $backups): JsonResponse
+    {
+        $backups->disconnect($request->user());
+
+        return response()->json(['message' => __('Google Drive disconnected.')]);
+    }
+
+    public function restart(Request $request, BackupControlService $backups): JsonResponse
+    {
+        try {
+            $run = $backups->restart($request->user());
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['data' => $run, 'message' => __('Backup restarted. You can track progress below.')], 201);
     }
 }

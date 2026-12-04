@@ -11,6 +11,7 @@ use App\Models\SecuritySetting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Artisan;
 
 class SettingsController extends ApiController
 {
@@ -165,5 +166,19 @@ class SettingsController extends ApiController
         AlertSetting::updateOrCreate([], $validated);
 
         return response()->json(['message' => __('Alert settings updated.')]);
+    }
+
+    public function runAlertCheck(): JsonResponse
+    {
+        try {
+            Artisan::call('system:check-health');
+        } catch (\Throwable $e) {
+            return response()->json(['message' => __('Health check failed: :error', ['error' => $e->getMessage()])], 500);
+        }
+
+        return response()->json([
+            'message' => __('Health check executed successfully.'),
+            'output' => trim(Artisan::output()),
+        ]);
     }
 }

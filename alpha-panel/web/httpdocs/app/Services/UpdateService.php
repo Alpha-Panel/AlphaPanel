@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Enums\UpdateStatus;
+use App\Enums\UpdateType;
+use App\Models\SystemUpdate;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -283,5 +286,72 @@ class UpdateService
         $response = $this->request(10)->post('/mysql/config/restart');
 
         return $response->json('task_id');
+    }
+
+    /**
+     * Update page state: versions, agent health, MySQL upgrade stage and recent runs.
+     *
+     * @return array<string, mixed>
+     */
+    public function overview(): array
+    {
+        $latestMysqlUpdate = SystemUpdate::query()
+            ->where('type', UpdateType::MysqlUpgrade)
+            ->latest()
+            ->first();
+
+        $mysqlStage = 'idle';
+        $activeProgress = null;
+
+        if ($latestMysqlUpdate) {
+            $operation = $latestMysqlUpdate->rollback_info['operation'] ?? 'prepare';
+
+            $mysqlStage = match ($latestMysqlUpdate->status) {
+                UpdateStatus::InProgress => match ($operation) {
+                    'apply' => 'applying',
+                    'rollback' => 'rolling_back',
+                    default => 'preparing',
+                },
+                UpdateStatus::Completed => match ($operation) {
+                    'apply' => 'applied',
+                    default => 'prepared',
+                },
+                UpdateStatus::Failed, UpdateStatus::RolledBack => 'idle',
+                default => 'idle',
+            };
+
+            if ($latestMysqlUpdate->status === UpdateStatus::InProgress) {
+                $activeProgress = [
+                    'percent' => $latestMysqlUpdate->progress_percent,
+                    'message' => $latestMysqlUpdate->message,
+                ];
+            }
+        }
+
+        return [
+            'current_version' => $this->getCurrentVersion(),
+            'agent_healthy' => $this->isAgentHealthy(),
+            'cached_check' => $this->reconciledCheck(),
+            'mysql_stage' => $mysqlStage,
+            'active_progress' => $activeProgress,
+            'recent_updates' => SystemUpdate::query()
+                ->with('triggeredByUser:id,name')
+                ->latest()
+                ->limit(20)
+                ->get()
+                ->map(fn (SystemUpdate $u) => [
+                    'id' => $u->id,
+                    'type' => $u->type,
+                    'status' => $u->status,
+                    'from_version' => $u->from_version,
+                    'to_version' => $u->to_version,
+                    'progress_percent' => $u->progress_percent,
+                    'message' => $u->message,
+                    'error_message' => $u->error_message,
+                    'triggered_by' => $u->triggeredByUser?->name,
+                    'started_at' => $u->started_at?->toIso8601String(),
+                    'finished_at' => $u->finished_at?->toIso8601String(),
+                ]),
+        ];
     }
 }

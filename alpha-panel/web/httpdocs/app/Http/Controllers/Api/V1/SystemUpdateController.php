@@ -9,6 +9,11 @@ class SystemUpdateController extends ApiController
 {
     public function __construct(private readonly UpdateService $updateService) {}
 
+    public function index(): JsonResponse
+    {
+        return response()->json(['data' => $this->updateService->overview()]);
+    }
+
     public function check(): JsonResponse
     {
         $result = $this->updateService->checkForUpdates();
