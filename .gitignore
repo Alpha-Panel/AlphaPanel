@@ -243,3 +243,12 @@ docs
 AlphaPanel-API.postman_collection.json
 API-DOCUMENTATION.md
 UPGRADE.md
+
+# =============================================================================
+# LOCAL-ONLY PROJECTS (never pushed)
+# =============================================================================
+
+# Flutter mobile/desktop client for the panel API
+alpha-panel/web/mobile/
+# Multi-server manager (AlphaCenter) — planning + development, kept local
+alpha-panel/web/AlphaCenter/

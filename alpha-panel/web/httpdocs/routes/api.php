@@ -66,9 +66,10 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
 
     // ── Ping ────────────────────────────────────────────────────────────────
     Route::get('/ping', PingController::class);
+    Route::get('/me', [AuthController::class, 'me']);
 
     // ── Dashboard ───────────────────────────────────────────────────────────
-    Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('abilities:*');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('ability:system:read');
     Route::post('/dashboard/docker-action', [DashboardController::class, 'dockerAction'])->middleware('ability:docker:write');
 
     // File Manager over every hosted site (admin only; same contract as the per-domain /files API)

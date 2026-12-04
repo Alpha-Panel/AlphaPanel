@@ -2094,5 +2094,12 @@
   "Applied when the panel creates a domain in Zimbra. Public service host name is set to mail.{domain} (https) and *.{domain} is added as a virtual host.": "Appliqué lorsque le panneau crée un domaine dans Zimbra. Le nom d'hôte du service public est défini sur mail.{domain} (https) et *.{domain} est ajouté comme hôte virtuel.",
   "Inbound SMTP host name": "Nom d'hôte SMTP entrant",
   "Time zone": "Fuseau horaire",
-  "The Zimbra admin account has two-factor authentication enabled. The panel cannot answer a 2FA prompt; use a dedicated admin account without 2FA.": "L'authentification à deux facteurs est activée sur le compte administrateur Zimbra. Le panneau ne peut pas répondre à une demande 2FA ; utilisez un compte administrateur dédié sans 2FA."
+  "The Zimbra admin account has two-factor authentication enabled. The panel cannot answer a 2FA prompt; use a dedicated admin account without 2FA.": "L'authentification à deux facteurs est activée sur le compte administrateur Zimbra. Le panneau ne peut pas répondre à une demande 2FA ; utilisez un compte administrateur dédié sans 2FA.",
+  "Authorize app": "Autoriser l'application",
+  "An app is requesting access to your AlphaPanel account (:name).": "Une application demande l'accès à votre compte AlphaPanel (:name).",
+  "Only approve if you started this sign-in yourself from the AlphaPanel app.": "N'approuvez que si vous avez lancé vous-même cette connexion depuis l'application AlphaPanel.",
+  "Allow": "Autoriser",
+  "Deny": "Refuser",
+  "Requested access": "Accès demandé",
+  "Full access": "Accès complet"
 }

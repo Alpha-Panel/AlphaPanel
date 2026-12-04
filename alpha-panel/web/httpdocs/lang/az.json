@@ -2105,5 +2105,12 @@
   "Applied when the panel creates a domain in Zimbra. Public service host name is set to mail.{domain} (https) and *.{domain} is added as a virtual host.": "Panel Zimbra-da domen yaradanda tətbiq olunur. İctimai xidmət host adı mail.{domain} (https) olaraq təyin edilir və *.{domain} virtual host kimi əlavə olunur.",
   "Inbound SMTP host name": "Gələn SMTP host adı",
   "Time zone": "Saat qurşağı",
-  "The Zimbra admin account has two-factor authentication enabled. The panel cannot answer a 2FA prompt; use a dedicated admin account without 2FA.": "Zimbra admin hesabında iki mərhələli doğrulama aktivdir. Panel 2FA sorğusuna cavab verə bilmir; 2FA olmadan ayrıca admin hesabından istifadə edin."
+  "The Zimbra admin account has two-factor authentication enabled. The panel cannot answer a 2FA prompt; use a dedicated admin account without 2FA.": "Zimbra admin hesabında iki mərhələli doğrulama aktivdir. Panel 2FA sorğusuna cavab verə bilmir; 2FA olmadan ayrıca admin hesabından istifadə edin.",
+  "Authorize app": "Tətbiqə icazə ver",
+  "An app is requesting access to your AlphaPanel account (:name).": "Bir tətbiq AlphaPanel hesabınıza (:name) giriş istəyir.",
+  "Only approve if you started this sign-in yourself from the AlphaPanel app.": "Yalnız bu girişi AlphaPanel tətbiqindən özünüz başlatmısınızsa təsdiqləyin.",
+  "Allow": "İcazə ver",
+  "Deny": "Rədd et",
+  "Requested access": "İstənilən giriş",
+  "Full access": "Tam giriş"
 }

@@ -124,6 +124,13 @@
                 @csrf
                 <input type="hidden" name="redirect_uri" value="{{ $redirect_uri }}">
                 <input type="hidden" name="state" value="{{ $state }}">
+                @if($scope)
+                    <input type="hidden" name="scope" value="{{ $scope }}">
+                @endif
+                @if($code_challenge)
+                    <input type="hidden" name="code_challenge" value="{{ $code_challenge }}">
+                    <input type="hidden" name="code_challenge_method" value="{{ $code_challenge_method }}">
+                @endif
                 <input type="hidden" id="form-login" name="login" value="{{ old('login') }}">
                 @if($captcha)
                     <input type="hidden" id="captcha-token" name="captcha_token" value="">

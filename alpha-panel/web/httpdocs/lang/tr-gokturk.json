@@ -2072,5 +2072,12 @@
   "Applied when the panel creates a domain in Zimbra. Public service host name is set to mail.{domain} (https) and *.{domain} is added as a virtual host.": "𐰯𐰀𐰣𐰀𐰞 Zimbra𐰑𐰀 𐰑𐰆𐰢𐰀𐰃𐰤 𐰖𐰀𐰺𐱃𐰽𐰺 𐱃𐰆𐱃𐰆𐰞𐰆𐰺. mail.{domain} (https) 𐰴𐰀𐰢𐰍 𐰸𐰆𐰣𐰴 𐰀𐱃𐰃 𐰉𐰆𐰞𐰆𐰺, *.{domain} 𐰸𐰆𐰣𐰴 𐰉𐰆𐰞𐰯 𐰸𐰆𐱁𐰆𐰞𐰆𐰺.",
   "Inbound SMTP host name": "𐰚𐰃𐰼𐰇𐰼 SMTP 𐰸𐰆𐰣𐰍𐰃 𐰀𐱃𐰃",
   "Time zone": "𐰇𐰓 𐰋𐰇𐰠𐰇𐰚𐰃",
-  "The Zimbra admin account has two-factor authentication enabled. The panel cannot answer a 2FA prompt; use a dedicated admin account without 2FA.": "Zimbra 𐰉𐰁𐰍 𐰴𐰁𐰽𐰀𐰉𐰃𐰣𐰑𐰀 𐰁𐰚𐰃 𐰸𐰀𐱃 𐰑𐰆𐰍𐰺𐰆𐰞𐰀𐰢𐰀 𐰀𐰲𐰃𐰸𐱃𐰆𐰺. 𐰯𐰀𐰣𐰀𐰞 2𐰯𐰀 𐰽𐰆𐰺𐰍𐰃𐰭𐰀 𐰖𐰀𐰣𐰆𐱃 𐰋𐰁𐰼𐰁 𐰉𐰃𐰞𐰢𐰁𐰾; 2𐰯𐰀𐰽𐰃𐰔 𐰀𐰑𐰺𐰸 𐰉𐰁𐰍 𐰴𐰁𐰽𐰀𐰉𐰃 𐱃𐰆𐱃."
+  "The Zimbra admin account has two-factor authentication enabled. The panel cannot answer a 2FA prompt; use a dedicated admin account without 2FA.": "Zimbra 𐰉𐰁𐰍 𐰴𐰁𐰽𐰀𐰉𐰃𐰣𐰑𐰀 𐰁𐰚𐰃 𐰸𐰀𐱃 𐰑𐰆𐰍𐰺𐰆𐰞𐰀𐰢𐰀 𐰀𐰲𐰃𐰸𐱃𐰆𐰺. 𐰯𐰀𐰣𐰀𐰞 2𐰯𐰀 𐰽𐰆𐰺𐰍𐰃𐰭𐰀 𐰖𐰀𐰣𐰆𐱃 𐰋𐰁𐰼𐰁 𐰉𐰃𐰞𐰢𐰁𐰾; 2𐰯𐰀𐰽𐰃𐰔 𐰀𐰑𐰺𐰸 𐰉𐰁𐰍 𐰴𐰁𐰽𐰀𐰉𐰃 𐱃𐰆𐱃.",
+  "Authorize app": "𐰃𐱁𐰚𐰀 𐰼𐰚 𐰋𐰼",
+  "An app is requesting access to your AlphaPanel account (:name).": "𐰋𐰃𐰼 𐰃𐱁 AlphaPanel 𐰋𐰃𐱅𐰃𐰏𐰃𐰭𐰀 𐰚𐰃𐰼𐰇 𐱅𐰃𐰠𐰼 (:name).",
+  "Only approve if you started this sign-in yourself from the AlphaPanel app.": "𐰉𐰆 𐰚𐰃𐰼𐰃𐱁𐰃𐰏 𐰇𐰕𐰇𐰭 AlphaPanel 𐰃𐱁𐰃𐰤𐰓𐰃𐰤 𐰉𐱁𐰞𐱃𐰑𐰃𐰭 𐰼𐰾𐰼 𐰀𐰤𐰲𐰀 𐰋𐰼.",
+  "Allow": "𐰋𐰼",
+  "Deny": "𐱃𐰃𐰑",
+  "Requested access": "𐱅𐰃𐰠𐰏𐰤 𐰚𐰃𐰼𐰃𐱁",
+  "Full access": "𐱃𐰆𐰞𐰆 𐰚𐰃𐰼𐰃𐱁"
 }

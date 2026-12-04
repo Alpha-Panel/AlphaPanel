@@ -92,6 +92,7 @@ Route::any('/mail/index.php', function (Request $request) {
 Route::get('/oauth/authorize', [OAuthController::class, 'show'])->middleware('throttle:20,1')->name('oauth.authorize');
 Route::post('/oauth/authorize', [OAuthController::class, 'submit'])->middleware('throttle:10,1')->name('oauth.authorize.submit');
 Route::post('/oauth/check-user', [OAuthController::class, 'checkUser'])->middleware('throttle:10,1')->name('oauth.check-user');
+Route::post('/oauth/authorize/approve', [OAuthController::class, 'approve'])->middleware(['auth', 'throttle:10,1'])->name('oauth.authorize.approve');
 Route::post('/locale', function (Request $request) {
     $supportedLocales = config('app.supported_locales', ['tr', 'tr-gokturk', 'gokturk-latin', 'az', 'en', 'de', 'es', 'fr', 'ru']);
 

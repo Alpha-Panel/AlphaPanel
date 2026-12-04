@@ -190,10 +190,29 @@ return [
     | list of fully-qualified callback URLs.
     */
     'oauth' => [
-        'redirect_uris' => array_values(array_filter(array_map(
+        // Abilities an OAuth client may request via `scope` (mirrors the
+        // `ability:` middleware in routes/api.php). No scope = `*`.
+        'abilities' => [
+            'backups:read', 'backups:write', 'databases:read', 'databases:write',
+            'dns:read', 'dns:write', 'docker:read', 'docker:write',
+            'domains:read', 'domains:write', 'files:read', 'files:write',
+            'mail:read', 'mail:write', 'security:read', 'security:write',
+            'settings:read', 'settings:write', 'system:read', 'system:write',
+            'terminal:access', 'users:read', 'users:write',
+        ],
+
+        // AlphaCenter (confidential) + AlphaPanel app (public, PKCE-enforced) callbacks.
+        // The app callbacks are on by default so the mobile/desktop client works
+        // out of the box; set PANEL_APP_OAUTH_REDIRECT_URIS="" to disable them.
+        'redirect_uris' => array_values(array_unique(array_filter(array_map(
             'trim',
-            explode(',', (string) env('PANEL_OAUTH_REDIRECT_URIS', ''))
-        ))),
+            [
+                ...explode(',', (string) env('PANEL_OAUTH_REDIRECT_URIS', '')),
+                ...explode(',', (string) env('PANEL_APP_OAUTH_REDIRECT_URIS', 'alphapanel://oauth/callback,http://localhost:47823/callback')),
+                // AlphaCenter SaaS: one URL enables its server-connect callback.
+                env('ALPHACENTER_URL') ? rtrim((string) env('ALPHACENTER_URL'), '/').'/servers/oauth/callback' : '',
+            ]
+        )))),
     ],
 
     /*

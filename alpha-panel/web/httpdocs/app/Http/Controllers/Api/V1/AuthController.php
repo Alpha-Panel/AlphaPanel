@@ -51,31 +51,8 @@ class AuthController extends ApiController
             }
         }
 
-        $expiresAt = now()->addMinutes(self::ACCESS_TOKEN_TTL_MINUTES);
-        $deviceName = $request->input('device_name', 'alphacenter');
-
-        /**
-         * @todo SECURITY (H-4): tokens are minted with full `['*']` abilities.
-         * Consider deriving the ability set from the user's roles/permissions so a
-         * compromised AlphaCenter token cannot perform every panel action. Left as
-         * `['*']` deliberately in this pass to avoid breaking the AlphaCenter
-         * integration — change requires a coordinated product decision.
-         */
-        $sanctumToken = $user->createToken($deviceName, ['*'], $expiresAt);
-
-        $rawRefresh = Str::random(64);
-        $refreshToken = RefreshToken::create([
-            'user_id' => $user->id,
-            'token_hash' => hash('sha256', $rawRefresh),
-            'expires_at' => now()->addDays(self::REFRESH_TOKEN_TTL_DAYS),
-            'ip' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-        ]);
-
         return response()->json([
-            'access_token' => $sanctumToken->plainTextToken,
-            'refresh_token' => $rawRefresh,
-            'expires_at' => $expiresAt->toIso8601String(),
+            ...$this->issueTokens($request, $user, ['*'], $request->input('device_name', 'alphacenter')),
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -88,38 +65,40 @@ class AuthController extends ApiController
     {
         $request->validate(['refresh_token' => 'required|string']);
 
-        $hash = hash('sha256', $request->input('refresh_token'));
-        $tokenRow = RefreshToken::where('token_hash', $hash)->first();
+        $tokenRow = RefreshToken::where('token_hash', hash('sha256', $request->input('refresh_token')))->first();
 
-        if (! $tokenRow || ! $tokenRow->isValid()) {
+        if (! $tokenRow) {
             return response()->json(['message' => 'Invalid or expired refresh token.'], 401);
         }
 
-        $user = $tokenRow->user;
-        $expiresAt = now()->addMinutes(self::ACCESS_TOKEN_TTL_MINUTES);
+        // Reuse detection: a rotated (revoked) token presented again means it
+        // leaked or was replayed — kill that device's whole chain.
+        if ($tokenRow->revoked_at !== null) {
+            $tokenRow->revokeFamily();
 
-        // Revoke old token and issue a new one (rotation)
-        $tokenRow->update(['revoked_at' => now(), 'last_used_at' => now()]);
+            return response()->json(['message' => 'Refresh token reuse detected.'], 401);
+        }
 
-        /** @todo SECURITY (H-4): see login() — minted with full ['*'] abilities; revisit as a product decision. */
-        $sanctumToken = $user->createToken('alphacenter-refresh', ['*'], $expiresAt);
+        if (! $tokenRow->isValid()) {
+            return response()->json(['message' => 'Invalid or expired refresh token.'], 401);
+        }
 
-        $rawRefresh = Str::random(64);
-        RefreshToken::create([
-            'user_id' => $user->id,
-            'token_hash' => hash('sha256', $rawRefresh),
-            'alpha_center_webhook_url' => $tokenRow->alpha_center_webhook_url,
-            'alpha_center_webhook_secret' => $tokenRow->alpha_center_webhook_secret,
-            'expires_at' => now()->addDays(self::REFRESH_TOKEN_TTL_DAYS),
-            'ip' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-        ]);
+        $rotated = RefreshToken::whereKey($tokenRow->id)->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'last_used_at' => now()]);
 
-        return response()->json([
-            'access_token' => $sanctumToken->plainTextToken,
-            'refresh_token' => $rawRefresh,
-            'expires_at' => $expiresAt->toIso8601String(),
-        ]);
+        if ($rotated !== 1) {
+            $tokenRow->revokeFamily();
+
+            return response()->json(['message' => 'Refresh token reuse detected.'], 401);
+        }
+
+        return response()->json($this->issueTokens(
+            $request,
+            $tokenRow->user,
+            $tokenRow->scopes ?? ['*'],
+            $tokenRow->device_name ?? 'alphacenter-refresh',
+            $tokenRow,
+        ));
     }
 
     public function token(Request $request): JsonResponse
@@ -127,6 +106,8 @@ class AuthController extends ApiController
         $request->validate([
             'code' => 'required|string',
             'redirect_uri' => 'required|string',
+            'code_verifier' => 'sometimes|nullable|string|min:43|max:128',
+            'device_name' => 'sometimes|nullable|string|max:255',
         ]);
 
         $authCode = OAuthAuthorizationCode::where('code', $request->input('code'))->first();
@@ -137,41 +118,95 @@ class AuthController extends ApiController
 
         abort_unless($authCode->redirect_uri === $request->input('redirect_uri'), 400, 'redirect_uri mismatch.');
 
-        $authCode->update(['used_at' => now()]);
+        if (! $authCode->verifiesPkce($request->input('code_verifier'))) {
+            return response()->json(['message' => 'Invalid code_verifier.'], 401);
+        }
 
-        $user = $authCode->user;
+        $consumed = OAuthAuthorizationCode::whereKey($authCode->id)->whereNull('used_at')->update(['used_at' => now()]);
+
+        if ($consumed !== 1) {
+            return response()->json(['message' => 'Invalid or expired authorization code.'], 401);
+        }
+
+        return response()->json($this->issueTokens(
+            $request,
+            $authCode->user,
+            $authCode->scopes ?? ['*'],
+            $request->input('device_name') ?: 'alphacenter-oauth',
+        ));
+    }
+
+    /**
+     * Mint an access token + rotating refresh token. A rotation passes the
+     * previous row so the new one stays in the same family and keeps its
+     * scopes, device name and AlphaCenter webhook binding.
+     *
+     * @param  list<string>  $scopes
+     * @return array{access_token: string, refresh_token: string, expires_at: string, scopes: list<string>}
+     */
+    private function issueTokens(Request $request, User $user, array $scopes, string $deviceName, ?RefreshToken $previous = null): array
+    {
         $expiresAt = now()->addMinutes(self::ACCESS_TOKEN_TTL_MINUTES);
-        /** @todo SECURITY (H-4): see login() — minted with full ['*'] abilities; revisit as a product decision. */
-        $sanctumToken = $user->createToken('alphacenter-oauth', ['*'], $expiresAt);
-
+        $sanctumToken = $user->createToken($deviceName, $scopes, $expiresAt);
         $rawRefresh = Str::random(64);
+
         RefreshToken::create([
             'user_id' => $user->id,
             'token_hash' => hash('sha256', $rawRefresh),
+            'scopes' => $scopes,
+            'family_id' => $previous?->family_id ?? (string) Str::ulid(),
+            'personal_access_token_id' => $sanctumToken->accessToken->id,
+            'device_name' => $deviceName,
+            'alpha_center_webhook_url' => $previous?->alpha_center_webhook_url,
+            'alpha_center_webhook_secret' => $previous?->alpha_center_webhook_secret,
             'expires_at' => now()->addDays(self::REFRESH_TOKEN_TTL_DAYS),
             'ip' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
 
-        return response()->json([
+        return [
             'access_token' => $sanctumToken->plainTextToken,
             'refresh_token' => $rawRefresh,
             'expires_at' => $expiresAt->toIso8601String(),
-        ]);
+            'scopes' => $scopes,
+        ];
     }
 
-    public function logout(Request $request): Response
+    /**
+     * Identity of the token holder, for API clients (mobile/desktop app,
+     * AlphaCenter) to decide which sections to show.
+     */
+    public function me(Request $request): JsonResponse
     {
         $user = $request->user();
 
-        if ($user !== null) {
-            // Revoke every active refresh token for this user — otherwise a stolen
-            // refresh token can still mint new access tokens after logout.
-            RefreshToken::where('user_id', $user->id)
-                ->whereNull('revoked_at')
-                ->update(['revoked_at' => now()]);
+        return response()->json([
+            'data' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'is_admin' => $user->isAdmin(),
+                'roles' => $user->getRoleNames()->values(),
+                'permissions' => $user->getAllPermissions()->pluck('name')->values(),
+                'token_abilities' => $user->currentAccessToken()?->abilities ?? [],
+                'panel_version' => config('app.version', '1.0.0'),
+            ],
+        ]);
+    }
 
-            $user->currentAccessToken()?->delete();
+    /**
+     * Sign out this device only: revoke the refresh-token family bound to the
+     * calling access token. Other devices (mobile app, AlphaCenter) stay
+     * signed in. Tokens not created through OAuth/refresh (no family) just
+     * lose the current access token.
+     */
+    public function logout(Request $request): Response
+    {
+        $accessToken = $request->user()?->currentAccessToken();
+
+        if ($accessToken !== null) {
+            RefreshToken::where('personal_access_token_id', $accessToken->getKey())->first()?->revokeFamily();
+            $accessToken->delete();
         }
 
         return response()->noContent();
