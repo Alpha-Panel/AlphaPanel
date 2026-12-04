@@ -81,7 +81,10 @@ class DockerProjectFileController extends Controller
 
     public function upload(Request $request, DockerProject $dockerProject): JsonResponse
     {
-        $request->session()->save();
+        // Release the session lock during long uploads (web only; the API is stateless).
+        if ($request->hasSession()) {
+            $request->session()->save();
+        }
 
         $maxKb = (int) (UploadLimits::phpMaxUploadBytes() / 1024);
 

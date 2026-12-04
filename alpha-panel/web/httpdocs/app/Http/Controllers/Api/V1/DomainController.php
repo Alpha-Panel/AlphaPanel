@@ -11,6 +11,7 @@ use App\Rules\SafeCaddyDirectives;
 use App\Rules\ValidDomainRootPath;
 use App\Rules\ValidHostname;
 use App\Services\CloudflareDnsService;
+use App\Services\Domain\DomainFormOptionsService;
 use App\Services\FtpUserService;
 use App\Services\Mail\MailSettingsService;
 use Illuminate\Http\JsonResponse;
@@ -247,6 +248,14 @@ class DomainController extends ApiController
             ->get(['id', 'fqdn', 'type', 'status', 'parent_domain_id']);
 
         return response()->json(['data' => $results]);
+    }
+
+    /**
+     * Choices for the "create domain" form, scoped to the caller (same data as the web create page).
+     */
+    public function createOptions(Request $request, DomainFormOptionsService $formOptions): JsonResponse
+    {
+        return response()->json(['data' => $formOptions->forCreate($request->user())]);
     }
 
     public function underAttackStatuses(Request $request, CloudflareDnsService $cloudflare): JsonResponse

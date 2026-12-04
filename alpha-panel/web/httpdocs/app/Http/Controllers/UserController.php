@@ -40,6 +40,13 @@ class UserController extends Controller
         $user->email_verified_at = null;
         $user->save();
 
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => __('Email updated successfully.'),
+                'data' => ['email' => $user->email],
+            ]);
+        }
+
         return back()->with('status', 'email-updated');
     }
 
@@ -61,6 +68,10 @@ class UserController extends Controller
         $user->password = Hash::make($validated['password']);
         $user->save();
 
+        if ($request->wantsJson()) {
+            return response()->json(['message' => __('Password updated.')]);
+        }
+
         return back()->with('status', 'password-updated');
     }
 
@@ -73,7 +84,7 @@ class UserController extends Controller
             ->latest()
             ->paginate($perPage)
             ->withQueryString()
-            ->through(fn (DatabaseNotification $notification): array => $this->transformNotification($notification));
+            ->through(fn (DatabaseNotification $notification): array => self::transformNotification($notification));
 
         return Inertia::render('User/Notifications', [
             'notifications' => $notifications,
@@ -88,7 +99,7 @@ class UserController extends Controller
             ->latest()
             ->limit(15)
             ->get()
-            ->map(fn (DatabaseNotification $notification): array => $this->transformNotification($notification));
+            ->map(fn (DatabaseNotification $notification): array => self::transformNotification($notification));
 
         return response()->json([
             'notifications' => $notifications,
@@ -154,7 +165,7 @@ class UserController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function transformNotification(DatabaseNotification $notification): array
+    public static function transformNotification(DatabaseNotification $notification): array
     {
         return [
             'id' => $notification->id,

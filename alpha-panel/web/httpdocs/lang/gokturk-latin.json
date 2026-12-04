@@ -2093,5 +2093,6 @@
   "Allow": "ber",
   "Deny": "tıd",
   "Requested access": "tilegen kiriş",
-  "Full access": "tolu kiriş"
+  "Full access": "tolu kiriş",
+  "This sign-in link is invalid or has expired.": "Bu kirig belgüsi yaŋılıg azu ödi tükedi."
 }

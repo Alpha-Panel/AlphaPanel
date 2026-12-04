@@ -193,10 +193,11 @@ return [
         // Abilities an OAuth client may request via `scope` (mirrors the
         // `ability:` middleware in routes/api.php). No scope = `*`.
         'abilities' => [
+            'account:read', 'account:write',
             'backups:read', 'backups:write', 'databases:read', 'databases:write',
             'dns:read', 'dns:write', 'docker:read', 'docker:write',
             'domains:read', 'domains:write', 'files:read', 'files:write',
-            'mail:read', 'mail:write', 'security:read', 'security:write',
+            'mail:read', 'mail:write', 'notifications:write', 'panel:sso', 'security:read', 'security:write',
             'settings:read', 'settings:write', 'system:read', 'system:write',
             'terminal:access', 'users:read', 'users:write',
         ],

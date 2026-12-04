@@ -2096,5 +2096,6 @@
   "Allow": "Erlauben",
   "Deny": "Ablehnen",
   "Requested access": "Angeforderter Zugriff",
-  "Full access": "Vollzugriff"
+  "Full access": "Vollzugriff",
+  "This sign-in link is invalid or has expired.": "Dieser Anmeldelink ist ungültig oder abgelaufen."
 }

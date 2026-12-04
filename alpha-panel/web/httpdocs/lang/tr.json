@@ -2189,5 +2189,6 @@
   "Allow": "İzin ver",
   "Deny": "Reddet",
   "Requested access": "İstenen erişim",
-  "Full access": "Tam erişim"
+  "Full access": "Tam erişim",
+  "This sign-in link is invalid or has expired.": "Bu giriş bağlantısı geçersiz veya süresi dolmuş."
 }

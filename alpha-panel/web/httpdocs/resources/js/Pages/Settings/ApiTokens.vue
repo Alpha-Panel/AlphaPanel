@@ -331,20 +331,22 @@ const formatDate = formatDateTime;
 
 const availableAbilities = [
     '*',
-    'domains:read', 'domains:write',
-    'ssl:read', 'ssl:write',
-    'dns:read', 'dns:write',
+    // Keep in sync with config('panel.oauth.abilities') — the `ability:` checks in routes/api.php.
+    'account:read', 'account:write',
+    'backups:read', 'backups:write',
     'databases:read', 'databases:write',
-    'files:read', 'files:write',
-    'php:read', 'php:write',
-    'cron:read', 'cron:write',
+    'dns:read', 'dns:write',
     'docker:read', 'docker:write',
-    'security:read', 'security:write',
-    'backup:read', 'backup:write',
-    'users:read', 'users:write',
-    'settings:read', 'settings:write',
-    'audit:read',
+    'domains:read', 'domains:write',
+    'files:read', 'files:write',
     'mail:read', 'mail:write',
+    'notifications:write',
+    'panel:sso',
+    'security:read', 'security:write',
+    'settings:read', 'settings:write',
+    'system:read', 'system:write',
+    'terminal:access',
+    'users:read', 'users:write',
 ];
 
 interface ApiToken {

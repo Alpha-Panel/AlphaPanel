@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\DockerProjectStatus;
 use App\Jobs\BuildDockerProjectJob;
+use App\Models\AuditLog;
 use App\Models\DockerProject;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,52 @@ class DockerProjectManager
     public function __construct(
         private PortainerService $portainer,
     ) {}
+
+    /**
+     * Create the project record and its directory with a compose file (the given YAML or a starter stack).
+     *
+     * @param  array{name: string, display_name?: string|null, compose_yaml?: string|null}  $data
+     */
+    public function create(array $data, int $createdBy): DockerProject
+    {
+        $composeYaml = $data['compose_yaml'] ?? null;
+        unset($data['compose_yaml']);
+        $data['created_by'] = $createdBy;
+
+        $project = DockerProject::create($data);
+
+        File::ensureDirectoryExists($project->projectPath(), 0755, true);
+
+        $composePath = $project->composeFilePath();
+
+        if ($composeYaml) {
+            file_put_contents($composePath, $composeYaml);
+        } elseif (! file_exists($composePath)) {
+            file_put_contents($composePath, "services:\n  web:\n    image: nginx:latest\n    restart: unless-stopped\n");
+        }
+
+        return $project;
+    }
+
+    /**
+     * Persist project settings and record the change in the audit log.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function updateSettings(DockerProject $project, array $data, int $userId): DockerProject
+    {
+        $project->update($data);
+
+        $projectLabel = $project->display_name ?? $project->name;
+        AuditLog::create([
+            'user_id' => $userId,
+            'action' => 'docker_project_updated',
+            'summary' => "Updated Docker project \"{$projectLabel}\".",
+            'details' => json_encode(['project_id' => $project->id], JSON_THROW_ON_ERROR),
+        ]);
+
+        return $project;
+    }
 
     public function deploy(DockerProject $project, ?int $triggeredBy = null): void
     {

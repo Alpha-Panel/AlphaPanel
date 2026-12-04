@@ -2101,5 +2101,6 @@
   "Allow": "Autoriser",
   "Deny": "Refuser",
   "Requested access": "Accès demandé",
-  "Full access": "Accès complet"
+  "Full access": "Accès complet",
+  "This sign-in link is invalid or has expired.": "Ce lien de connexion est invalide ou a expiré."
 }

@@ -2112,5 +2112,6 @@
   "Allow": "Разрешить",
   "Deny": "Отклонить",
   "Requested access": "Запрошенный доступ",
-  "Full access": "Полный доступ"
+  "Full access": "Полный доступ",
+  "This sign-in link is invalid or has expired.": "Ссылка для входа недействительна или истекла."
 }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DockerProjectStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -75,6 +76,19 @@ class DockerProject extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Projects the given user may bind to a domain: admins see every project,
+     * everyone else only the projects they created.
+     *
+     * @param  Builder<DockerProject>  $query
+     */
+    public function scopeBindableBy(Builder $query, User $user): void
+    {
+        if (! $user->isAdmin()) {
+            $query->where('created_by', $user->id);
+        }
     }
 
     public function domainBindings(): HasMany

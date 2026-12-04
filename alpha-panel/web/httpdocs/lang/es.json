@@ -2112,5 +2112,6 @@
   "Allow": "Permitir",
   "Deny": "Denegar",
   "Requested access": "Acceso solicitado",
-  "Full access": "Acceso completo"
+  "Full access": "Acceso completo",
+  "This sign-in link is invalid or has expired.": "Este enlace de inicio de sesión no es válido o ha caducado."
 }

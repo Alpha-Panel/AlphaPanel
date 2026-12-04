@@ -26,7 +26,20 @@ class WebhookWebController extends Controller
 
     public function index(): Response
     {
-        $endpoints = WebhookEndpoint::query()->orderBy('name')->get()->map(fn (WebhookEndpoint $ep): array => [
+        return Inertia::render('Settings/Webhooks', [
+            'endpoints' => self::listEndpoints(),
+            'availableEvents' => self::AVAILABLE_EVENTS,
+        ]);
+    }
+
+    /**
+     * Endpoints without their secrets, as the settings page and the API list them.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function listEndpoints(): array
+    {
+        return WebhookEndpoint::query()->orderBy('name')->get()->map(fn (WebhookEndpoint $ep): array => [
             'id' => $ep->id,
             'name' => $ep->name,
             'url' => $ep->url,
@@ -34,12 +47,7 @@ class WebhookWebController extends Controller
             'active' => $ep->active,
             'last_triggered_at' => $ep->last_triggered_at?->toIso8601String(),
             'last_status_code' => $ep->last_status_code,
-        ]);
-
-        return Inertia::render('Settings/Webhooks', [
-            'endpoints' => $endpoints,
-            'availableEvents' => self::AVAILABLE_EVENTS,
-        ]);
+        ])->values()->all();
     }
 
     public function store(Request $request): JsonResponse
@@ -86,7 +94,7 @@ class WebhookWebController extends Controller
 
         $endpoint->update($validated);
 
-        return response()->json(['data' => $endpoint->fresh()]);
+        return response()->json(['data' => $endpoint->fresh()->makeHidden('secret')]);
     }
 
     public function destroy(WebhookEndpoint $endpoint): JsonResponse

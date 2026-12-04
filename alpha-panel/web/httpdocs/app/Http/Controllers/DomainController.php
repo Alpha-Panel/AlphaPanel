@@ -20,6 +20,7 @@ use App\Models\PhpVersion;
 use App\Models\User;
 use App\Notifications\DomainNotification;
 use App\Services\CloudflareDnsService;
+use App\Services\Domain\DomainFormOptionsService;
 use App\Services\DomainConfigService;
 use App\Services\FtpUserService;
 use App\Services\LaravelPackageDetector;
@@ -64,39 +65,9 @@ class DomainController extends Controller
         ]);
     }
 
-    public function create(Request $request, ServerNetworkInfoService $serverNetworkInfoService): Response
+    public function create(Request $request, DomainFormOptionsService $formOptions): Response
     {
-        $user = $request->user();
-        $phpVersions = PhpVersion::where('is_enabled', true)->orderBy('sort_order')->get();
-        $serverNetworkIps = $serverNetworkInfoService->getServerIpAddresses();
-
-        $parentDomains = Domain::query()
-            ->whereNull('parent_domain_id')
-            ->when(! $user->isAdmin(), fn ($q) => $q->where(function ($q) use ($user) {
-                $q->where('owner_user_id', $user->id)
-                    ->orWhereHas('authorizedUsers', fn ($q) => $q->where('user_id', $user->id));
-            }))
-            ->orderBy('fqdn')
-            ->get();
-
-        $users = $user->isAdmin() ? User::orderBy('name')->get() : collect();
-
-        return Inertia::render('Domains/Create', [
-            'phpVersions' => $phpVersions,
-            'parentDomains' => $parentDomains,
-            'users' => $users,
-            'server_network_ips' => $serverNetworkIps,
-            'wildcardCatchallExists' => Domain::where('fqdn', '*')->exists(),
-            'canCreateCatchall' => $request->user()->isAdmin(),
-            'linkableDomains' => $request->user()->isAdmin()
-                ? Domain::whereIn('mode', [DomainMode::Main->value, DomainMode::Addon->value])
-                    ->orderBy('fqdn')
-                    ->get(['id', 'fqdn', 'mode', 'root_path'])
-                : Domain::where('owner_user_id', $request->user()->id)
-                    ->whereIn('mode', [DomainMode::Main->value, DomainMode::Addon->value])
-                    ->orderBy('fqdn')
-                    ->get(['id', 'fqdn', 'mode', 'root_path']),
-        ]);
+        return Inertia::render('Domains/Create', $formOptions->forCreate($request->user()));
     }
 
     public function store(

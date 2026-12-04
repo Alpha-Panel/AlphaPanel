@@ -2112,5 +2112,6 @@
   "Allow": "İcazə ver",
   "Deny": "Rədd et",
   "Requested access": "İstənilən giriş",
-  "Full access": "Tam giriş"
+  "Full access": "Tam giriş",
+  "This sign-in link is invalid or has expired.": "Bu giriş linki etibarsızdır və ya vaxtı bitib."
 }

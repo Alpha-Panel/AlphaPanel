@@ -11,7 +11,6 @@ use App\Services\DockerProjectManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,23 +39,7 @@ class DockerProjectController extends Controller
 
     public function store(StoreDockerProjectRequest $request): RedirectResponse
     {
-        $data = $request->validated();
-        $data['created_by'] = $request->user()->id;
-        $composeYaml = $data['compose_yaml'] ?? null;
-        unset($data['compose_yaml']);
-
-        $project = DockerProject::create($data);
-
-        $projectDir = $project->projectPath();
-        File::ensureDirectoryExists($projectDir, 0755, true);
-
-        $composePath = $project->composeFilePath();
-
-        if ($composeYaml) {
-            file_put_contents($composePath, $composeYaml);
-        } elseif (! file_exists($composePath)) {
-            file_put_contents($composePath, "services:\n  web:\n    image: nginx:latest\n    restart: unless-stopped\n");
-        }
+        $project = $this->manager->create($request->validated(), $request->user()->id);
 
         return redirect()->route('docker-projects.show', $project)
             ->with('success', __('Project created. Click Deploy to start it.'));
@@ -80,15 +63,7 @@ class DockerProjectController extends Controller
 
     public function update(UpdateDockerProjectRequest $request, DockerProject $dockerProject): RedirectResponse
     {
-        $dockerProject->update($request->validated());
-
-        $projectLabel = $dockerProject->display_name ?? $dockerProject->name;
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'action' => 'docker_project_updated',
-            'summary' => "Updated Docker project \"{$projectLabel}\".",
-            'details' => json_encode(['project_id' => $dockerProject->id], JSON_THROW_ON_ERROR),
-        ]);
+        $this->manager->updateSettings($dockerProject, $request->validated(), $request->user()->id);
 
         return redirect()->route('docker-projects.show', $dockerProject)
             ->with('success', __('Project settings saved.'));

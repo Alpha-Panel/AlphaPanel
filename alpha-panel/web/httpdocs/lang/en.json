@@ -2173,5 +2173,6 @@
   "Allow": "Allow",
   "Deny": "Deny",
   "Requested access": "Requested access",
-  "Full access": "Full access"
+  "Full access": "Full access",
+  "This sign-in link is invalid or has expired.": "This sign-in link is invalid or has expired."
 }

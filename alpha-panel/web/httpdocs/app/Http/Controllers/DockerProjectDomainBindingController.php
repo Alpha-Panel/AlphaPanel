@@ -28,7 +28,9 @@ class DockerProjectDomainBindingController extends Controller
 
         $domain->load('dockerProjectBindings.dockerProject');
 
-        $availableProjects = DockerProject::whereIn('status', ['running', 'stopped', 'failed'])
+        $availableProjects = DockerProject::query()
+            ->bindableBy($request->user())
+            ->whereIn('status', ['running', 'stopped', 'failed'])
             ->get(['id', 'name', 'display_name', 'status']);
 
         return Inertia::render('Domains/DockerProjects', [

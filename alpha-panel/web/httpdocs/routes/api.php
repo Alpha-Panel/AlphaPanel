@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminPushNotificationController;
 use App\Http\Controllers\Api\V1\ApiTokenController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -13,8 +14,10 @@ use App\Http\Controllers\Api\V1\DatabaseController;
 use App\Http\Controllers\Api\V1\DnsController;
 use App\Http\Controllers\Api\V1\DockerBindingController;
 use App\Http\Controllers\Api\V1\DockerHubController;
+use App\Http\Controllers\Api\V1\DockerProjectController;
 use App\Http\Controllers\Api\V1\DockerServiceController;
 use App\Http\Controllers\Api\V1\DomainController;
+use App\Http\Controllers\Api\V1\DomainCustomConfController;
 use App\Http\Controllers\Api\V1\DomainIpAccessController;
 use App\Http\Controllers\Api\V1\DomainLogController;
 use App\Http\Controllers\Api\V1\DomainUserController;
@@ -29,8 +32,11 @@ use App\Http\Controllers\Api\V1\MailDomainApiController;
 use App\Http\Controllers\Api\V1\MailSettingsApiController;
 use App\Http\Controllers\Api\V1\ModSecurityController;
 use App\Http\Controllers\Api\V1\MysqlConfigController as MysqlConfigApiController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationSettingsController;
 use App\Http\Controllers\Api\V1\PackageManagerController;
+use App\Http\Controllers\Api\V1\PanelSslController;
+use App\Http\Controllers\Api\V1\PanelSsoController;
 use App\Http\Controllers\Api\V1\PhpSettingsController;
 use App\Http\Controllers\Api\V1\PhpVersionController;
 use App\Http\Controllers\Api\V1\PingController;
@@ -44,7 +50,19 @@ use App\Http\Controllers\Api\V1\TerminalController;
 use App\Http\Controllers\Api\V1\TerminalLogController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\WafRuleController;
+use App\Http\Controllers\Api\V1\WebhookController;
+use App\Http\Controllers\DockerProjectController as DockerProjectWebController;
+use App\Http\Controllers\DockerProjectDomainBindingController;
+use App\Http\Controllers\DockerProjectFileController;
+use App\Http\Controllers\DomainController as DomainWebController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PhpVersionController as PhpVersionWebController;
+use App\Http\Controllers\PostgresDatabaseController;
+use App\Http\Controllers\ServerStatsController;
+use App\Http\Controllers\Settings\WebhookWebController;
+use App\Http\Controllers\UserController as AccountWebController;
 use App\Http\Controllers\VhostFileManagerController;
+use App\Http\Controllers\WebAuthnController;
 use Illuminate\Support\Facades\Route;
 
 // ── Auth (no token required) ─────────────────────────────────────────────
@@ -60,6 +78,9 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
     // ── Handshake ──────────────────────────────────────────────────────────
     Route::post('/handshake/webhook', [HandshakeController::class, 'registerWebhook']);
 
+    // ── Panel SSO handoff (one-time browser login link) ─────────────────────
+    Route::post('/auth/sso-link', [PanelSsoController::class, 'link'])->middleware(['ability:panel:sso', 'throttle:30,1']);
+
     // ── PMA SSO ────────────────────────────────────────────────────────────
     Route::get('/pma/sso/admin', [PmaSsoApiController::class, 'admin']);
     Route::get('/pma/domains/{domain}/databases/{database}/pma-sso', [PmaSsoApiController::class, 'database'])->middleware('ability:databases:read');
@@ -70,7 +91,34 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
 
     // ── Dashboard ───────────────────────────────────────────────────────────
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('ability:system:read');
-    Route::post('/dashboard/docker-action', [DashboardController::class, 'dockerAction'])->middleware('ability:docker:write');
+    // Full web dashboard payload (admin widgets are null for non-admins).
+    Route::get('/dashboard/data', [HomeController::class, 'data'])->middleware('ability:system:read');
+    Route::post('/dashboard/docker-action', [DashboardController::class, 'dockerAction'])->middleware(['ability:docker:write', 'permission:panel.docker.actions']);
+    // Start/stop/restart a raw container by Portainer id (the web dashboard's container widget).
+    Route::post('/dashboard/container-action', [HomeController::class, 'dockerAction'])->middleware(['ability:docker:write', 'permission:panel.docker.actions']);
+    Route::get('/server-stats', [ServerStatsController::class, 'index'])->middleware(['ability:system:read', 'admin']);
+
+    // ── Account (the token owner) ─────────────────────────────────────────
+    Route::prefix('account')->group(function (): void {
+        Route::put('/email', [AccountWebController::class, 'updateEmail'])->middleware('ability:account:write');
+        Route::put('/password', [AccountWebController::class, 'updatePassword'])->middleware('ability:account:write');
+        Route::get('/passkeys', [WebAuthnController::class, 'list'])->middleware('ability:account:read');
+        Route::post('/passkeys/rename', [WebAuthnController::class, 'rename'])->middleware('ability:account:write');
+        Route::post('/passkeys/delete', [WebAuthnController::class, 'delete'])->middleware('ability:account:write');
+    });
+
+    // ── In-panel notification inbox (the token owner's own) ───────────────
+    Route::prefix('notifications')->group(function (): void {
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::post('/read-all', [AccountWebController::class, 'markAllNotificationsAsRead']);
+        Route::delete('/', [AccountWebController::class, 'destroyAllNotifications']);
+        Route::post('/{notification}/read', [AccountWebController::class, 'markNotificationAsRead']);
+        Route::delete('/{notification}', [AccountWebController::class, 'destroyNotification']);
+    });
+
+    // ── Admin announcements (push + in-panel) ─────────────────────────────
+    Route::post('/admin/push-notifications/send', [AdminPushNotificationController::class, 'send'])
+        ->middleware(['admin', 'ability:notifications:write']);
 
     // File Manager over every hosted site (admin only; same contract as the per-domain /files API)
     Route::middleware('admin')->prefix('file-manager')->group(function (): void {
@@ -94,6 +142,9 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
         Route::post('/', [DomainController::class, 'store'])->middleware('ability:domains:write');
         Route::get('/search', [DomainController::class, 'search'])->middleware('ability:domains:read');
         Route::get('/under-attack-statuses', [DomainController::class, 'underAttackStatuses'])->middleware('ability:domains:read');
+        Route::get('/create-options', [DomainController::class, 'createOptions'])->middleware('ability:domains:read');
+        // Progress of queued deletions: ?ids[]=1&ids[]=2 (max 50).
+        Route::get('/deletion-status', [DomainWebController::class, 'deletionStatus'])->middleware('ability:domains:read');
 
         Route::prefix('{domain}')->group(function (): void {
             Route::get('/', [DomainController::class, 'show'])->middleware('ability:domains:read');
@@ -105,31 +156,31 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
 
             // SSL
             Route::prefix('ssl')->group(function (): void {
-                Route::get('/', [SslController::class, 'index'])->middleware('ability:domains:read');
-                Route::post('/letsencrypt', [SslController::class, 'requestLetsEncrypt'])->middleware('ability:domains:write');
-                Route::post('/self-signed', [SslController::class, 'generateSelfSigned'])->middleware('ability:domains:write');
-                Route::post('/csr', [SslController::class, 'generateCsr'])->middleware('ability:domains:write');
-                Route::post('/validate-key', [SslController::class, 'validateKey'])->middleware('ability:domains:read');
-                Route::post('/upload', [SslController::class, 'upload'])->middleware('ability:domains:write');
-                Route::post('/import', [SslController::class, 'import'])->middleware('ability:domains:write');
-                Route::post('/cancel', [SslController::class, 'cancel'])->middleware('ability:domains:write');
+                Route::get('/', [SslController::class, 'index'])->middleware(['ability:domains:read', 'can:view,domain']);
+                Route::post('/letsencrypt', [SslController::class, 'requestLetsEncrypt'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
+                Route::post('/self-signed', [SslController::class, 'generateSelfSigned'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
+                Route::post('/csr', [SslController::class, 'generateCsr'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
+                Route::post('/validate-key', [SslController::class, 'validateKey'])->middleware(['ability:domains:read', 'can:view,domain']);
+                Route::post('/upload', [SslController::class, 'upload'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
+                Route::post('/import', [SslController::class, 'import'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
+                Route::post('/cancel', [SslController::class, 'cancel'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
                 Route::prefix('{cert}')->group(function (): void {
-                    Route::get('/csr/download', [SslController::class, 'downloadCsr'])->middleware('ability:domains:read');
-                    Route::post('/activate', [SslController::class, 'activate'])->middleware('ability:domains:write');
-                    Route::post('/complete-csr', [SslController::class, 'completeCsr'])->middleware('ability:domains:write');
-                    Route::get('/show', [SslController::class, 'show'])->middleware('ability:domains:read');
-                    Route::get('/export', [SslController::class, 'export'])->middleware('ability:domains:read');
-                    Route::delete('/', [SslController::class, 'destroy'])->middleware('ability:domains:write');
+                    Route::get('/csr/download', [SslController::class, 'downloadCsr'])->middleware(['ability:domains:read', 'can:view,domain']);
+                    Route::post('/activate', [SslController::class, 'activate'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
+                    Route::post('/complete-csr', [SslController::class, 'completeCsr'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
+                    Route::get('/show', [SslController::class, 'show'])->middleware(['ability:domains:read', 'can:view,domain']);
+                    Route::get('/export', [SslController::class, 'export'])->middleware(['ability:domains:read', 'can:view,domain']);
+                    Route::delete('/', [SslController::class, 'destroy'])->middleware(['ability:domains:write', 'can:manageSsl,domain']);
                 });
             });
 
             // DNS
             Route::prefix('dns')->group(function (): void {
-                Route::get('/', [DnsController::class, 'index'])->middleware('ability:dns:read');
-                Route::post('/', [DnsController::class, 'store'])->middleware('ability:dns:write');
-                Route::delete('/', [DnsController::class, 'destroy'])->middleware('ability:dns:write');
-                Route::post('/switch-provider', [DnsController::class, 'switchProvider'])->middleware('ability:dns:write');
-                Route::post('/bulk-destroy', [DnsController::class, 'bulkDestroy'])->middleware('ability:dns:write');
+                Route::get('/', [DnsController::class, 'index'])->middleware(['ability:dns:read', 'can:viewDns,domain']);
+                Route::post('/', [DnsController::class, 'store'])->middleware(['ability:dns:write', 'can:manageDns,domain']);
+                Route::delete('/', [DnsController::class, 'destroy'])->middleware(['ability:dns:write', 'can:manageDns,domain']);
+                Route::post('/switch-provider', [DnsController::class, 'switchProvider'])->middleware(['ability:dns:write', 'can:manageDns,domain']);
+                Route::post('/bulk-destroy', [DnsController::class, 'bulkDestroy'])->middleware(['ability:dns:write', 'can:manageDns,domain']);
             });
 
             // Cloudflare
@@ -158,6 +209,20 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
                 Route::delete('/users/{user}', [DatabaseController::class, 'destroyUser'])->middleware('ability:databases:write');
             });
 
+            // PostgreSQL databases (served by the web controller, which speaks JSON)
+            Route::prefix('postgres-databases')->group(function (): void {
+                Route::get('/', [PostgresDatabaseController::class, 'json'])->middleware('ability:databases:read');
+                Route::post('/', [PostgresDatabaseController::class, 'store'])->middleware('ability:databases:write');
+                Route::delete('/{pgDatabase}', [PostgresDatabaseController::class, 'destroyDatabase'])->middleware('ability:databases:write');
+                Route::post('/{pgDatabase}/users', [PostgresDatabaseController::class, 'storeUser'])->middleware('ability:databases:write');
+                Route::put('/users/{pgUser}/password', [PostgresDatabaseController::class, 'updateUserPassword'])->middleware('ability:databases:write');
+                Route::delete('/users/{pgUser}', [PostgresDatabaseController::class, 'destroyUser'])->middleware('ability:databases:write');
+            });
+
+            // Custom Caddy directives (custom.conf)
+            Route::get('/custom-conf', [DomainCustomConfController::class, 'show'])->middleware('ability:domains:read');
+            Route::put('/custom-conf', [DomainCustomConfController::class, 'update'])->middleware('ability:domains:write');
+
             // File Manager
             Route::prefix('files')->group(function (): void {
                 Route::get('/', [FileManagerController::class, 'index'])->middleware('ability:files:read');
@@ -176,8 +241,8 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
             });
 
             // PHP Settings
-            Route::get('/php', [PhpSettingsController::class, 'show'])->middleware('ability:system:read');
-            Route::put('/php', [PhpSettingsController::class, 'update'])->middleware('ability:system:write');
+            Route::get('/php', [PhpSettingsController::class, 'show'])->middleware(['ability:system:read', 'can:managePhp,domain']);
+            Route::put('/php', [PhpSettingsController::class, 'update'])->middleware(['ability:system:write', 'can:managePhp,domain']);
 
             // Supervisor
             Route::prefix('supervisor')->group(function (): void {
@@ -192,25 +257,25 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
 
             // Cron Jobs
             Route::prefix('cron-jobs')->group(function (): void {
-                Route::get('/', [CronJobController::class, 'index'])->middleware('ability:domains:read');
-                Route::post('/', [CronJobController::class, 'store'])->middleware('ability:domains:write');
-                Route::put('/{job}', [CronJobController::class, 'update'])->middleware('ability:domains:write');
-                Route::delete('/{job}', [CronJobController::class, 'destroy'])->middleware('ability:domains:write');
-                Route::post('/{job}/toggle', [CronJobController::class, 'toggle'])->middleware('ability:domains:write');
-                Route::get('/{job}/logs', [CronJobController::class, 'logs'])->middleware('ability:domains:read');
+                Route::get('/', [CronJobController::class, 'index'])->middleware(['ability:domains:read', 'can:viewCronJobs,domain']);
+                Route::post('/', [CronJobController::class, 'store'])->middleware(['ability:domains:write', 'can:manageCronJobs,domain']);
+                Route::put('/{job}', [CronJobController::class, 'update'])->middleware(['ability:domains:write', 'can:manageCronJobs,domain']);
+                Route::delete('/{job}', [CronJobController::class, 'destroy'])->middleware(['ability:domains:write', 'can:manageCronJobs,domain']);
+                Route::post('/{job}/toggle', [CronJobController::class, 'toggle'])->middleware(['ability:domains:write', 'can:manageCronJobs,domain']);
+                Route::get('/{job}/logs', [CronJobController::class, 'logs'])->middleware(['ability:domains:read', 'can:viewCronJobs,domain']);
             });
 
             // Package Manager
             Route::prefix('package-manager')->group(function (): void {
-                Route::get('/', [PackageManagerController::class, 'index'])->middleware('ability:domains:read');
-                Route::get('/npm/packages', [PackageManagerController::class, 'npmPackages'])->middleware('ability:domains:read');
-                Route::post('/npm/install', [PackageManagerController::class, 'npmInstall'])->middleware('ability:domains:write');
-                Route::post('/npm/build', [PackageManagerController::class, 'npmBuild'])->middleware('ability:domains:write');
-                Route::post('/npm/audit-fix', [PackageManagerController::class, 'npmAuditFix'])->middleware('ability:domains:write');
-                Route::get('/composer/packages', [PackageManagerController::class, 'composerPackages'])->middleware('ability:domains:read');
-                Route::post('/composer/install', [PackageManagerController::class, 'composerInstall'])->middleware('ability:domains:write');
-                Route::post('/composer/update', [PackageManagerController::class, 'composerUpdate'])->middleware('ability:domains:write');
-                Route::post('/composer/dump-autoload', [PackageManagerController::class, 'composerDumpAutoload'])->middleware('ability:domains:write');
+                Route::get('/', [PackageManagerController::class, 'index'])->middleware(['ability:domains:read', 'can:viewPackages,domain']);
+                Route::get('/npm/packages', [PackageManagerController::class, 'npmPackages'])->middleware(['ability:domains:read', 'can:viewPackages,domain']);
+                Route::post('/npm/install', [PackageManagerController::class, 'npmInstall'])->middleware(['ability:domains:write', 'can:managePackages,domain']);
+                Route::post('/npm/build', [PackageManagerController::class, 'npmBuild'])->middleware(['ability:domains:write', 'can:managePackages,domain']);
+                Route::post('/npm/audit-fix', [PackageManagerController::class, 'npmAuditFix'])->middleware(['ability:domains:write', 'can:managePackages,domain']);
+                Route::get('/composer/packages', [PackageManagerController::class, 'composerPackages'])->middleware(['ability:domains:read', 'can:viewPackages,domain']);
+                Route::post('/composer/install', [PackageManagerController::class, 'composerInstall'])->middleware(['ability:domains:write', 'can:managePackages,domain']);
+                Route::post('/composer/update', [PackageManagerController::class, 'composerUpdate'])->middleware(['ability:domains:write', 'can:managePackages,domain']);
+                Route::post('/composer/dump-autoload', [PackageManagerController::class, 'composerDumpAutoload'])->middleware(['ability:domains:write', 'can:managePackages,domain']);
             });
 
             // ModSecurity
@@ -229,7 +294,7 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
             });
 
             // Domain Logs
-            Route::prefix('logs')->group(function (): void {
+            Route::prefix('logs')->middleware('can:viewLogs,domain')->group(function (): void {
                 Route::get('/', [DomainLogController::class, 'index'])->middleware('ability:domains:read');
                 Route::get('/entries', [DomainLogController::class, 'entries'])->middleware('ability:domains:read');
                 Route::post('/stream', [DomainLogController::class, 'stream'])->middleware('ability:domains:read');
@@ -243,38 +308,79 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
             });
 
             // Domain Docker Bindings
-            Route::prefix('docker-services')->group(function (): void {
+            Route::prefix('docker-services')->middleware(['permission:panel.docker-services.manage', 'can:update,domain'])->group(function (): void {
                 Route::get('/', [DockerBindingController::class, 'index'])->middleware('ability:docker:read');
                 Route::post('/', [DockerBindingController::class, 'store'])->middleware('ability:docker:write');
                 Route::delete('/{binding}', [DockerBindingController::class, 'destroy'])->middleware('ability:docker:write');
             });
 
+            // Domain Docker Project Bindings (store/destroy served by the web controller; send Accept: application/json)
+            Route::prefix('docker-projects')->middleware('permission:panel.docker-services.manage')->group(function (): void {
+                Route::get('/', [DockerProjectController::class, 'domainBindings'])->middleware('ability:docker:read');
+                Route::post('/', [DockerProjectDomainBindingController::class, 'store'])->middleware('ability:docker:write');
+                Route::delete('/{binding}', [DockerProjectDomainBindingController::class, 'destroy'])->middleware('ability:docker:write');
+            });
+
             // Domain Terminal
-            Route::post('/terminal/start', [TerminalController::class, 'startDomain'])->middleware(['ability:terminal:access', 'throttle:30,1']);
+            Route::post('/terminal/start', [TerminalController::class, 'startDomain'])->middleware(['ability:terminal:access', 'permission:domain.terminal.access', 'throttle:30,1']);
         });
     });
 
     // ── Containers (live, via Portainer) ────────────────────────────────────
-    Route::prefix('containers')->group(function (): void {
+    Route::prefix('containers')->middleware('admin')->group(function (): void {
         Route::get('/', [ContainerController::class, 'index'])->middleware('ability:docker:read');
         Route::get('/{id}', [ContainerController::class, 'show'])->middleware('ability:docker:read');
     });
 
     // ── Docker Services ──────────────────────────────────────────────────────
     Route::prefix('docker-services')->group(function (): void {
-        Route::get('/', [DockerServiceController::class, 'index'])->middleware('ability:docker:read');
-        Route::post('/', [DockerServiceController::class, 'store'])->middleware('ability:docker:write');
-        Route::get('/{service}', [DockerServiceController::class, 'show'])->middleware('ability:docker:read');
-        Route::put('/{service}', [DockerServiceController::class, 'update'])->middleware('ability:docker:write');
-        Route::delete('/{service}', [DockerServiceController::class, 'destroy'])->middleware('ability:docker:write');
-        Route::post('/{service}/action', [DockerServiceController::class, 'action'])->middleware('ability:docker:write');
-        Route::post('/{service}/sync-status', [DockerServiceController::class, 'syncStatus'])->middleware('ability:docker:write');
-        Route::get('/{service}/logs', [DockerServiceController::class, 'logs'])->middleware('ability:docker:read');
-        Route::get('/{service}/stats', [DockerServiceController::class, 'stats'])->middleware('ability:docker:read');
+        Route::middleware('permission:panel.docker-services.view')->group(function (): void {
+            Route::get('/', [DockerServiceController::class, 'index'])->middleware('ability:docker:read');
+            Route::get('/{service}', [DockerServiceController::class, 'show'])->middleware('ability:docker:read');
+            Route::get('/{service}/logs', [DockerServiceController::class, 'logs'])->middleware('ability:docker:read');
+            Route::get('/{service}/stats', [DockerServiceController::class, 'stats'])->middleware('ability:docker:read');
+        });
+        Route::middleware('permission:panel.docker-services.manage')->group(function (): void {
+            Route::post('/', [DockerServiceController::class, 'store'])->middleware('ability:docker:write');
+            Route::put('/{service}', [DockerServiceController::class, 'update'])->middleware('ability:docker:write');
+            Route::delete('/{service}', [DockerServiceController::class, 'destroy'])->middleware('ability:docker:write');
+            Route::post('/{service}/action', [DockerServiceController::class, 'action'])->middleware('ability:docker:write');
+            Route::post('/{service}/sync-status', [DockerServiceController::class, 'syncStatus'])->middleware('ability:docker:write');
+        });
+    });
+
+    // ── Docker Projects (Compose stacks) ─────────────────────────────────────
+    // index/show/store/update: Api\V1\DockerProjectController; lifecycle + files: the web
+    // controllers (JSON responses; send Accept: application/json).
+    Route::prefix('docker-projects')->group(function (): void {
+        Route::middleware('permission:panel.docker-services.view')->group(function (): void {
+            Route::get('/', [DockerProjectController::class, 'index'])->middleware('ability:docker:read');
+            Route::get('/{dockerProject}', [DockerProjectController::class, 'show'])->middleware('ability:docker:read');
+            Route::get('/{dockerProject}/logs', [DockerProjectWebController::class, 'logs'])->middleware('ability:docker:read');
+            Route::post('/{dockerProject}/sync-status', [DockerProjectWebController::class, 'syncStatus'])->middleware('ability:docker:read');
+        });
+        Route::middleware('permission:panel.docker-services.manage')->group(function (): void {
+            Route::post('/', [DockerProjectController::class, 'store'])->middleware('ability:docker:write');
+            Route::put('/{dockerProject}', [DockerProjectController::class, 'update'])->middleware('ability:docker:write');
+            Route::delete('/{dockerProject}', [DockerProjectWebController::class, 'destroy'])->middleware('ability:docker:write');
+            Route::post('/{dockerProject}/action', [DockerProjectWebController::class, 'action'])->middleware('ability:docker:write');
+
+            Route::prefix('{dockerProject}/files')->group(function (): void {
+                Route::get('/list', [DockerProjectFileController::class, 'list'])->middleware('ability:docker:read');
+                Route::get('/read', [DockerProjectFileController::class, 'read'])->middleware('ability:docker:read');
+                Route::get('/download', [DockerProjectFileController::class, 'download'])->middleware('ability:docker:read');
+                Route::post('/write', [DockerProjectFileController::class, 'write'])->middleware('ability:docker:write');
+                Route::post('/create-file', [DockerProjectFileController::class, 'createFile'])->middleware('ability:docker:write');
+                Route::post('/create-directory', [DockerProjectFileController::class, 'createDirectory'])->middleware('ability:docker:write');
+                Route::post('/upload', [DockerProjectFileController::class, 'upload'])->middleware('ability:docker:write');
+                Route::post('/delete', [DockerProjectFileController::class, 'delete'])->middleware('ability:docker:write');
+                Route::post('/rename', [DockerProjectFileController::class, 'rename'])->middleware('ability:docker:write');
+            });
+        });
     });
 
     // ── Docker Hub ───────────────────────────────────────────────────────────
-    Route::prefix('docker-hub')->group(function (): void {
+    Route::prefix('docker-hub')->middleware('permission:panel.docker-services.view')->group(function (): void {
         Route::get('/search', [DockerHubController::class, 'search'])->middleware('ability:docker:read');
         Route::get('/popular', [DockerHubController::class, 'popular'])->middleware('ability:docker:read');
         Route::get('/tags', [DockerHubController::class, 'tags'])->middleware('ability:docker:read');
@@ -283,38 +389,47 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
 
     // ── Terminal ─────────────────────────────────────────────────────────────
     Route::prefix('terminal')->middleware('throttle:30,1')->group(function (): void {
-        Route::post('/start', [TerminalController::class, 'start'])->middleware('ability:terminal:access');
-        Route::post('/start-ssh', [TerminalController::class, 'startSsh'])->middleware('ability:terminal:access');
-        Route::post('/start-domain', [TerminalController::class, 'startDomain'])->middleware('ability:terminal:access');
-        Route::post('/stop', [TerminalController::class, 'stop'])->middleware('ability:terminal:access');
+        Route::post('/start', [TerminalController::class, 'start'])->middleware(['ability:terminal:access', 'permission:panel.terminal.access']);
+        Route::post('/start-ssh', [TerminalController::class, 'startSsh'])->middleware(['ability:terminal:access', 'permission:panel.terminal.access']);
+        Route::post('/start-domain', [TerminalController::class, 'startDomain'])->middleware(['ability:terminal:access', 'permission:domain.terminal.access']);
+        Route::post('/stop', [TerminalController::class, 'stop'])->middleware(['ability:terminal:access', 'permission:panel.terminal.access|domain.terminal.access']);
     });
 
     // ── Security — Firewall ───────────────────────────────────────────────────
     Route::prefix('security/firewall')->group(function (): void {
-        Route::get('/', [FirewallController::class, 'index'])->middleware('ability:security:read');
-        Route::get('/data', [FirewallController::class, 'data'])->middleware('ability:security:read');
-        Route::get('/preview', [FirewallController::class, 'preview'])->middleware('ability:security:read');
-        Route::post('/', [FirewallController::class, 'store'])->middleware('ability:security:write');
-        Route::put('/{rule}', [FirewallController::class, 'update'])->middleware('ability:security:write');
-        Route::put('/{rule}/toggle', [FirewallController::class, 'toggle'])->middleware('ability:security:write');
-        Route::delete('/', [FirewallController::class, 'destroyAll'])->middleware('ability:security:write');
-        Route::put('/policy', [FirewallController::class, 'updatePolicy'])->middleware('ability:security:write');
-        Route::put('/reorder', [FirewallController::class, 'reorder'])->middleware('ability:security:write');
+        Route::middleware('permission:panel.firewall.view')->group(function (): void {
+            Route::get('/', [FirewallController::class, 'index'])->middleware('ability:security:read');
+            Route::get('/data', [FirewallController::class, 'data'])->middleware('ability:security:read');
+            Route::get('/preview', [FirewallController::class, 'preview'])->middleware('ability:security:read');
+        });
+        Route::middleware('permission:panel.firewall.manage')->group(function (): void {
+            Route::post('/', [FirewallController::class, 'store'])->middleware('ability:security:write');
+            Route::put('/policy', [FirewallController::class, 'updatePolicy'])->middleware('ability:security:write');
+            Route::put('/reorder', [FirewallController::class, 'reorder'])->middleware('ability:security:write');
+            Route::put('/{rule}', [FirewallController::class, 'update'])->middleware('ability:security:write');
+            Route::put('/{rule}/toggle', [FirewallController::class, 'toggle'])->middleware('ability:security:write');
+            Route::delete('/', [FirewallController::class, 'destroyAll'])->middleware('ability:security:write');
+            Route::delete('/{rule}', [FirewallController::class, 'destroy'])->middleware('ability:security:write');
+        });
     });
 
     // ── Security — FTP Bans ───────────────────────────────────────────────────
     Route::prefix('security/ftp-bans')->group(function (): void {
-        Route::get('/', [FtpBanController::class, 'index'])->middleware('ability:security:read');
-        Route::get('/data', [FtpBanController::class, 'data'])->middleware('ability:security:read');
-        Route::get('/log', [FtpBanController::class, 'log'])->middleware('ability:security:read');
-        Route::post('/', [FtpBanController::class, 'store'])->middleware('ability:security:write');
-        Route::delete('/', [FtpBanController::class, 'destroyAll'])->middleware('ability:security:write');
-        Route::post('/whitelist', [FtpBanController::class, 'addWhitelist'])->middleware('ability:security:write');
-        Route::delete('/whitelist', [FtpBanController::class, 'removeWhitelist'])->middleware('ability:security:write');
+        Route::middleware('permission:panel.ftp-bans.view')->group(function (): void {
+            Route::get('/', [FtpBanController::class, 'index'])->middleware('ability:security:read');
+            Route::get('/data', [FtpBanController::class, 'data'])->middleware('ability:security:read');
+            Route::get('/log', [FtpBanController::class, 'log'])->middleware('ability:security:read');
+        });
+        Route::middleware('permission:panel.ftp-bans.manage')->group(function (): void {
+            Route::post('/', [FtpBanController::class, 'store'])->middleware('ability:security:write');
+            Route::delete('/', [FtpBanController::class, 'destroyAll'])->middleware('ability:security:write');
+            Route::post('/whitelist', [FtpBanController::class, 'addWhitelist'])->middleware('ability:security:write');
+            Route::delete('/whitelist', [FtpBanController::class, 'removeWhitelist'])->middleware('ability:security:write');
+        });
     });
 
     // ── Security — CrowdSec ───────────────────────────────────────────────────
-    Route::prefix('security/crowdsec')->group(function (): void {
+    Route::prefix('security/crowdsec')->middleware('permission:panel.crowdsec.view')->group(function (): void {
         Route::get('/', [CrowdSecController::class, 'index'])->middleware('ability:security:read');
         Route::get('/data', [CrowdSecController::class, 'data'])->middleware('ability:security:read');
         Route::get('/decisions', [CrowdSecController::class, 'decisions'])->middleware('ability:security:read');
@@ -322,41 +437,51 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
 
     // ── Security — WAF Rules ──────────────────────────────────────────────────
     Route::prefix('security/waf-global-rules')->group(function (): void {
-        Route::get('/', [WafRuleController::class, 'index'])->middleware('ability:security:read');
-        Route::post('/', [WafRuleController::class, 'store'])->middleware('ability:security:write');
-        Route::put('/{rule}', [WafRuleController::class, 'update'])->middleware('ability:security:write');
-        Route::delete('/{rule}', [WafRuleController::class, 'destroy'])->middleware('ability:security:write');
+        Route::get('/', [WafRuleController::class, 'index'])->middleware(['ability:security:read', 'permission:panel.waf-rules.view']);
+        Route::middleware('permission:panel.waf-rules.manage')->group(function (): void {
+            Route::post('/', [WafRuleController::class, 'store'])->middleware('ability:security:write');
+            Route::put('/{rule}', [WafRuleController::class, 'update'])->middleware('ability:security:write');
+            Route::delete('/{rule}', [WafRuleController::class, 'destroy'])->middleware('ability:security:write');
+        });
     });
 
     // ── Backups ───────────────────────────────────────────────────────────────
     Route::prefix('backups')->group(function (): void {
-        Route::get('/', [BackupController::class, 'index'])->middleware('ability:backups:read');
-        Route::get('/history', [BackupController::class, 'history'])->middleware('ability:backups:read');
-        Route::get('/folders', [BackupController::class, 'folders'])->middleware('ability:backups:read');
-        Route::get('/drive-quota', [BackupController::class, 'driveQuota'])->middleware('ability:backups:read');
-        Route::get('/drive-files', [BackupController::class, 'driveFiles'])->middleware('ability:backups:read');
-        Route::get('/drive-download/{fileId}', [BackupController::class, 'driveDownload'])->middleware('ability:backups:read');
-        Route::post('/run', [BackupController::class, 'run'])->middleware('ability:backups:write');
-        Route::post('/{run}/cancel', [BackupController::class, 'cancel'])->middleware('ability:backups:write');
-        Route::post('/restart', [BackupController::class, 'restart'])->middleware('ability:backups:write');
-        Route::post('/settings', [BackupController::class, 'updateSettings'])->middleware('ability:backups:write');
-        Route::post('/folder', [BackupController::class, 'setFolder'])->middleware('ability:backups:write');
-        Route::post('/create-folder', [BackupController::class, 'createFolder'])->middleware('ability:backups:write');
-        Route::post('/disconnect', [BackupController::class, 'disconnect'])->middleware('ability:backups:write');
+        Route::middleware('permission:panel.backups.view')->group(function (): void {
+            Route::get('/', [BackupController::class, 'index'])->middleware('ability:backups:read');
+            Route::get('/history', [BackupController::class, 'history'])->middleware('ability:backups:read');
+            Route::get('/folders', [BackupController::class, 'folders'])->middleware('ability:backups:read');
+            Route::get('/drive-quota', [BackupController::class, 'driveQuota'])->middleware('ability:backups:read');
+            Route::get('/drive-files', [BackupController::class, 'driveFiles'])->middleware('ability:backups:read');
+            Route::get('/drive-download/{fileId}', [BackupController::class, 'driveDownload'])->middleware('ability:backups:read');
+        });
+        Route::middleware('permission:panel.backups.manage')->group(function (): void {
+            Route::post('/run', [BackupController::class, 'run'])->middleware('ability:backups:write');
+            Route::post('/{run}/cancel', [BackupController::class, 'cancel'])->middleware('ability:backups:write');
+            Route::post('/restart', [BackupController::class, 'restart'])->middleware('ability:backups:write');
+            Route::post('/settings', [BackupController::class, 'updateSettings'])->middleware('ability:backups:write');
+            Route::post('/folder', [BackupController::class, 'setFolder'])->middleware('ability:backups:write');
+            Route::post('/create-folder', [BackupController::class, 'createFolder'])->middleware('ability:backups:write');
+            Route::post('/disconnect', [BackupController::class, 'disconnect'])->middleware('ability:backups:write');
+        });
     });
 
     // ── PHP Versions ──────────────────────────────────────────────────────────
     Route::prefix('php-versions')->group(function (): void {
-        Route::get('/', [PhpVersionController::class, 'index'])->middleware('ability:system:read');
-        Route::post('/{version}/toggle', [PhpVersionController::class, 'toggle'])->middleware('ability:system:write');
-        Route::get('/frankenphp/php-ini', [PhpVersionController::class, 'frankenphpIni'])->middleware('ability:system:read');
-        Route::put('/frankenphp/php-ini', [PhpVersionController::class, 'updateFrankenphpIni'])->middleware('ability:system:write');
-        Route::get('/{version}/php-ini', [PhpVersionController::class, 'phpIni'])->middleware('ability:system:read');
-        Route::put('/{version}/php-ini', [PhpVersionController::class, 'updatePhpIni'])->middleware('ability:system:write');
+        Route::get('/', [PhpVersionController::class, 'index'])->middleware(['ability:system:read', 'permission:panel.php-versions.view']);
+        Route::middleware('permission:panel.php-versions.manage')->group(function (): void {
+            Route::post('/{version}/toggle', [PhpVersionController::class, 'toggle'])->middleware('ability:system:write');
+            Route::get('/frankenphp/php-ini', [PhpVersionController::class, 'frankenphpIni'])->middleware('ability:system:read');
+            Route::put('/frankenphp/php-ini', [PhpVersionController::class, 'updateFrankenphpIni'])->middleware('ability:system:write');
+            Route::get('/{version}/php-ini', [PhpVersionController::class, 'phpIni'])->middleware('ability:system:read');
+            Route::put('/{version}/php-ini', [PhpVersionController::class, 'updatePhpIni'])->middleware('ability:system:write');
+            Route::post('/{phpVersion}/restart', [PhpVersionWebController::class, 'restart'])->middleware('ability:system:write');
+            Route::post('/{phpVersion}/recreate-conf', [PhpVersionWebController::class, 'recreateConf'])->middleware('ability:system:write');
+        });
     });
 
     // ── System Updates ────────────────────────────────────────────────────────
-    Route::prefix('system/updates')->group(function (): void {
+    Route::prefix('system/updates')->middleware('permission:panel.system.updates')->group(function (): void {
         Route::get('/', [SystemUpdateController::class, 'index'])->middleware('ability:system:read');
         Route::post('/check', [SystemUpdateController::class, 'check'])->middleware('ability:system:write');
         Route::post('/panel', [SystemUpdateController::class, 'updatePanel'])->middleware('ability:system:write');
@@ -387,14 +512,14 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
     Route::post('/impersonate/stop', [ImpersonationController::class, 'stop'])->middleware('ability:users:write');
 
     // ── Audit & Terminal Logs ─────────────────────────────────────────────────
-    Route::prefix('audit-logs')->group(function (): void {
+    Route::prefix('audit-logs')->middleware('permission:panel.audit-logs.view')->group(function (): void {
         Route::get('/', [AuditLogController::class, 'index'])->middleware('ability:system:read');
         Route::get('/options/users', [AuditLogController::class, 'optionUsers'])->middleware('ability:system:read');
         Route::get('/options/actions', [AuditLogController::class, 'optionActions'])->middleware('ability:system:read');
         Route::get('/options/domains', [AuditLogController::class, 'optionDomains'])->middleware('ability:system:read');
     });
 
-    Route::prefix('terminal-logs')->group(function (): void {
+    Route::prefix('terminal-logs')->middleware('permission:panel.terminal-logs.view')->group(function (): void {
         Route::get('/', [TerminalLogController::class, 'index'])->middleware('ability:system:read');
         Route::get('/options/users', [TerminalLogController::class, 'optionUsers'])->middleware('ability:system:read');
         Route::get('/{log}', [TerminalLogController::class, 'show'])->middleware('ability:system:read');
@@ -402,35 +527,64 @@ Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(functi
 
     // ── Settings ──────────────────────────────────────────────────────────────
     Route::prefix('settings')->group(function (): void {
-        Route::get('/dns', [SettingsController::class, 'dns'])->middleware('ability:settings:read');
-        Route::put('/dns', [SettingsController::class, 'updateDns'])->middleware('ability:settings:write');
-        Route::get('/acme', [SettingsController::class, 'acme'])->middleware('ability:settings:read');
-        Route::put('/acme', [SettingsController::class, 'updateAcme'])->middleware('ability:settings:write');
-        Route::get('/dns-templates', [SettingsController::class, 'dnsTemplates'])->middleware('ability:settings:read');
-        Route::post('/dns-templates', [SettingsController::class, 'storeDnsTemplate'])->middleware('ability:settings:write');
-        Route::get('/dns-templates/{template}', [SettingsController::class, 'showDnsTemplate'])->middleware('ability:settings:read');
-        Route::put('/dns-templates/{template}', [SettingsController::class, 'updateDnsTemplate'])->middleware('ability:settings:write');
-        Route::delete('/dns-templates/{template}', [SettingsController::class, 'destroyDnsTemplate'])->middleware('ability:settings:write');
-        Route::post('/dns-templates/{template}/default', [SettingsController::class, 'setDefaultDnsTemplate'])->middleware('ability:settings:write');
-        Route::get('/security/anti-bot', [SettingsController::class, 'antiBot'])->middleware('ability:settings:read');
-        Route::put('/security/anti-bot', [SettingsController::class, 'updateAntiBot'])->middleware('ability:settings:write');
-        Route::get('/security/login-ip-filter', [SettingsController::class, 'loginIpFilter'])->middleware('ability:settings:read');
-        Route::put('/security/login-ip-filter/mode', [SettingsController::class, 'updateLoginIpFilterMode'])->middleware('ability:settings:write');
-        Route::post('/security/login-ip-filter', [SettingsController::class, 'storeLoginIpRule'])->middleware('ability:settings:write');
-        Route::delete('/security/login-ip-filter/{rule}', [SettingsController::class, 'destroyLoginIpRule'])->middleware('ability:settings:write');
-        Route::get('/alerts', [SettingsController::class, 'alerts'])->middleware('ability:settings:read');
-        Route::put('/alerts', [SettingsController::class, 'updateAlerts'])->middleware('ability:settings:write');
-        Route::post('/alerts/run-check', [SettingsController::class, 'runAlertCheck'])->middleware('ability:settings:write');
+        Route::middleware('permission:panel.dns-settings.manage')->group(function (): void {
+            Route::get('/dns', [SettingsController::class, 'dns'])->middleware('ability:settings:read');
+            Route::put('/dns', [SettingsController::class, 'updateDns'])->middleware('ability:settings:write');
+        });
+
+        Route::middleware('permission:panel.acme-settings.manage')->group(function (): void {
+            Route::get('/acme', [SettingsController::class, 'acme'])->middleware('ability:settings:read');
+            Route::put('/acme', [SettingsController::class, 'updateAcme'])->middleware('ability:settings:write');
+
+            // Panel's own certificate
+            Route::get('/panel-ssl', [PanelSslController::class, 'index'])->middleware('ability:settings:read');
+            Route::post('/panel-ssl/issue', [PanelSslController::class, 'issue'])->middleware('ability:settings:write');
+            Route::post('/panel-ssl/sync', [PanelSslController::class, 'sync'])->middleware('ability:settings:write');
+        });
+
+        Route::middleware('permission:panel.dns-templates.manage')->group(function (): void {
+            Route::get('/dns-templates', [SettingsController::class, 'dnsTemplates'])->middleware('ability:settings:read');
+            Route::post('/dns-templates', [SettingsController::class, 'storeDnsTemplate'])->middleware('ability:settings:write');
+            Route::get('/dns-templates/{template}', [SettingsController::class, 'showDnsTemplate'])->middleware('ability:settings:read');
+            Route::put('/dns-templates/{template}', [SettingsController::class, 'updateDnsTemplate'])->middleware('ability:settings:write');
+            Route::delete('/dns-templates/{template}', [SettingsController::class, 'destroyDnsTemplate'])->middleware('ability:settings:write');
+            Route::post('/dns-templates/{template}/default', [SettingsController::class, 'setDefaultDnsTemplate'])->middleware('ability:settings:write');
+        });
+
+        Route::middleware('permission:panel.security-settings.manage')->group(function (): void {
+            Route::get('/security/anti-bot', [SettingsController::class, 'antiBot'])->middleware('ability:settings:read');
+            Route::put('/security/anti-bot', [SettingsController::class, 'updateAntiBot'])->middleware('ability:settings:write');
+            Route::get('/security/login-ip-filter', [SettingsController::class, 'loginIpFilter'])->middleware('ability:settings:read');
+            Route::put('/security/login-ip-filter/mode', [SettingsController::class, 'updateLoginIpFilterMode'])->middleware('ability:settings:write');
+            Route::post('/security/login-ip-filter', [SettingsController::class, 'storeLoginIpRule'])->middleware('ability:settings:write');
+            Route::delete('/security/login-ip-filter/{rule}', [SettingsController::class, 'destroyLoginIpRule'])->middleware('ability:settings:write');
+        });
+
+        Route::middleware('permission:panel.alert-settings.manage')->group(function (): void {
+            Route::get('/alerts', [SettingsController::class, 'alerts'])->middleware('ability:settings:read');
+            Route::put('/alerts', [SettingsController::class, 'updateAlerts'])->middleware('ability:settings:write');
+            Route::post('/alerts/run-check', [SettingsController::class, 'runAlertCheck'])->middleware('ability:settings:write');
+        });
+
+        // Outgoing webhooks (admin). Writes are served by the web controller (JSON).
+        Route::middleware('admin')->prefix('webhooks')->group(function (): void {
+            Route::get('/', [WebhookController::class, 'index'])->middleware('ability:settings:read');
+            Route::post('/', [WebhookWebController::class, 'store'])->middleware('ability:settings:write');
+            Route::put('/{endpoint}', [WebhookWebController::class, 'update'])->middleware('ability:settings:write');
+            Route::delete('/{endpoint}', [WebhookWebController::class, 'destroy'])->middleware('ability:settings:write');
+            Route::post('/{endpoint}/test', [WebhookWebController::class, 'sendTest'])->middleware('ability:settings:write');
+            Route::post('/{endpoint}/regenerate-secret', [WebhookWebController::class, 'regenerateSecret'])->middleware('ability:settings:write');
+        });
     });
 
     // ── MySQL Configuration ───────────────────────────────────────────────────
-    Route::prefix('mysql-config')->group(function (): void {
+    Route::prefix('mysql-config')->middleware('permission:panel.mysql-config.manage')->group(function (): void {
         Route::get('/', [MysqlConfigApiController::class, 'index'])->middleware('ability:settings:read');
+        Route::post('/restart', [MysqlConfigApiController::class, 'restart'])->middleware('ability:settings:write');
+        Route::post('/purge-binlogs', [MysqlConfigApiController::class, 'purgeBinlogs'])->middleware('ability:settings:write');
         Route::get('/{file}', [MysqlConfigApiController::class, 'show'])->where('file', '.+')->middleware('ability:settings:read');
         Route::put('/{file}', [MysqlConfigApiController::class, 'update'])->where('file', '.+')->middleware('ability:settings:write');
         Route::put('/{file}/raw', [MysqlConfigApiController::class, 'updateRaw'])->where('file', '.+')->middleware('ability:settings:write');
-        Route::post('/restart', [MysqlConfigApiController::class, 'restart'])->middleware('ability:settings:write');
-        Route::post('/purge-binlogs', [MysqlConfigApiController::class, 'purgeBinlogs'])->middleware('ability:settings:write');
     });
 
     // ── Notification Preferences ──────────────────────────────────────────────

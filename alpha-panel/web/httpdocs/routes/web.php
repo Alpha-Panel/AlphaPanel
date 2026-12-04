@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\PgAdminAuthController;
 use App\Http\Controllers\Api\V1\PgAdminSsoController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PanelSsoLoginController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\CrowdSecController;
 use App\Http\Controllers\DatabaseController;
@@ -121,6 +122,12 @@ Auth::routes(['register' => false, 'confirm' => false]);
 Route::post('login/methods', [LoginController::class, 'methods'])
     ->middleware('guest')
     ->name('login.methods');
+
+// One-time browser login link issued by POST /api/auth/sso-link (AlphaCenter handoff).
+Route::get('auth/sso/{token}', PanelSsoLoginController::class)
+    ->where('token', '[A-Za-z0-9]{64}')
+    ->middleware(['throttle:20,1', CheckLoginIp::class])
+    ->name('auth.sso');
 
 /*
 |--------------------------------------------------------------------------

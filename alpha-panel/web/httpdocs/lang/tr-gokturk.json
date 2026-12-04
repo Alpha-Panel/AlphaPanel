@@ -2079,5 +2079,6 @@
   "Allow": "𐰋𐰼",
   "Deny": "𐱃𐰃𐰑",
   "Requested access": "𐱅𐰃𐰠𐰏𐰤 𐰚𐰃𐰼𐰃𐱁",
-  "Full access": "𐱃𐰆𐰞𐰆 𐰚𐰃𐰼𐰃𐱁"
+  "Full access": "𐱃𐰆𐰞𐰆 𐰚𐰃𐰼𐰃𐱁",
+  "This sign-in link is invalid or has expired.": "𐰉𐰆 𐰚𐰃𐰼𐰃𐰏 𐰋𐰠𐰏𐰇𐰾𐰃 𐰖𐰀𐰭𐰃𐰞𐰃𐰍 𐰀𐰔𐰆 𐰇𐰑𐰃 𐱃𐰇𐰚𐰁𐰑𐰃."
 }
