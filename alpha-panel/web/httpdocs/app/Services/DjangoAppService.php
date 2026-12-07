@@ -35,6 +35,9 @@ class DjangoAppService
     /** Panel-owned, empty gunicorn config baked into the php-code-server image (root:root 0644). */
     public const GUNICORN_CONF = '/etc/alphapanel/gunicorn.conf.py';
 
+    /** Where the php-code-server Dockerfile installs uv (tar --strip-components=1 into /usr/local/bin). */
+    public const UV_BIN = '/usr/local/bin/uv';
+
     private const TIMEOUT_LONG = 900;
 
     private const TIMEOUT_SHORT = 600;
@@ -309,7 +312,11 @@ class DjangoAppService
 
     private function scriptPrefix(DomainDjangoApp $app): string
     {
-        return "set -e\n".$this->exportBlock($app)."\ncd ".escapeshellarg($app->projectPath())."\n";
+        $uv = escapeshellarg(self::UV_BIN);
+
+        return "set -e\nUV={$uv}\n"
+            .'need_uv() { if [ ! -x "$UV" ]; then echo "uv is not installed in php-code-server ('.self::UV_BIN.' missing) - rebuild the image: docker compose build php-code-server && docker compose up -d php-code-server" >&2; exit 1; fi; }'."\n"
+            .$this->exportBlock($app)."\ncd ".escapeshellarg($app->projectPath())."\n";
     }
 
     /** Packages gunicorn needs on top of the project's own dependencies. */
@@ -346,8 +353,9 @@ class DjangoAppService
                 $ver = escapeshellarg((string) $app->python_version);
 
                 return $prefix.$guard."\n"
-                    ."uv venv --clear --seed --python {$ver} {$venv}\n"
-                    ."uv pip install --python {$py} {$pkgs}\n";
+                    ."need_uv\n"
+                    .'"$UV" venv --clear --seed --python '."{$ver} {$venv}\n"
+                    .'"$UV" pip install --python '."{$py} {$pkgs}\n";
 
             case 'install_deps':
                 return $prefix.$this->installDepsScript($app, $venv, $py, $project, $pkgs);
@@ -387,18 +395,19 @@ class DjangoAppService
 
         return <<<SH
         {$useUv}
+        if [ "\$USE_UV" = 1 ]; then need_uv; fi
         PY={$py}
         if [ ! -x "\$PY" ]; then echo "Virtualenv is missing: run 'Create virtualenv' (or Deploy) first." >&2; exit 1; fi
         export VIRTUAL_ENV={$venv}
         if [ "\$USE_UV" = 1 ] && [ -f uv.lock ]; then
           echo "==> uv sync --frozen --no-dev --inexact (uv.lock)"
-          UV_PROJECT_ENVIRONMENT={$venv} uv sync --frozen --no-dev --inexact
+          UV_PROJECT_ENVIRONMENT={$venv} "\$UV" sync --frozen --no-dev --inexact
         elif [ -f requirements.txt ]; then
           echo "==> installing requirements.txt"
-          if [ "\$USE_UV" = 1 ]; then uv pip install --python "\$PY" -r requirements.txt; else "\$PY" -m pip install -r requirements.txt; fi
+          if [ "\$USE_UV" = 1 ]; then "\$UV" pip install --python "\$PY" -r requirements.txt; else "\$PY" -m pip install -r requirements.txt; fi
         elif [ -f pyproject.toml ]; then
           echo "==> installing pyproject.toml"
-          if [ "\$USE_UV" = 1 ]; then uv pip install --python "\$PY" .; else "\$PY" -m pip install .; fi
+          if [ "\$USE_UV" = 1 ]; then "\$UV" pip install --python "\$PY" .; else "\$PY" -m pip install .; fi
         else
           echo "No uv.lock, requirements.txt or pyproject.toml found in the project directory - nothing to install." >&2
           exit 1
@@ -408,7 +417,7 @@ class DjangoAppService
         if [ "{$this->asgiFlag($app)}" = 1 ] && ! "\$PY" -c 'import uvicorn_worker' 2>/dev/null; then NEED=1; fi
         if [ "\$NEED" = 1 ]; then
           echo "==> ensuring server packages"
-          if [ "\$USE_UV" = 1 ]; then uv pip install --python "\$PY" {$pkgs}; else "\$PY" -m pip install {$pkgs}; fi
+          if [ "\$USE_UV" = 1 ]; then "\$UV" pip install --python "\$PY" {$pkgs}; else "\$PY" -m pip install {$pkgs}; fi
         fi
 
         SH;

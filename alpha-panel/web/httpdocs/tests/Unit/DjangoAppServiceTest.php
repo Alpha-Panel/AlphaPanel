@@ -110,13 +110,16 @@ class DjangoAppServiceTest extends TestCase
         $app = $this->makeApp('wsgi', ['python_version' => '3.12', 'package_manager' => 'uv']);
 
         $setup = $this->service()->actionScript($app, 'setup_venv');
-        $this->assertStringContainsString("uv venv --clear --seed --python '3.12' '/var/www/vhosts/example.com/venv'", $setup);
+        $this->assertStringContainsString("\"\$UV\" venv --clear --seed --python '3.12' '/var/www/vhosts/example.com/venv'", $setup);
         $this->assertStringContainsString("export UV_PYTHON_INSTALL_DIR='/var/www/vhosts/example.com/.python'", $setup);
         $this->assertStringContainsString('is not a virtualenv', $setup);
 
         $deps = $this->service()->actionScript($app, 'install_deps');
         $this->assertStringContainsString('USE_UV=1', $deps);
-        $this->assertStringContainsString('uv sync --frozen --no-dev --inexact', $deps);
+        $this->assertStringContainsString("UV='/usr/local/bin/uv'", $deps);
+        $this->assertStringContainsString('need_uv', $deps);
+        $this->assertStringNotContainsString(' uv pip', $deps);
+        $this->assertStringContainsString('sync --frozen --no-dev --inexact', $deps);
         $this->assertStringContainsString('requirements.txt', $deps);
         $this->assertStringContainsString('pyproject.toml', $deps);
     }
