@@ -267,6 +267,14 @@ class DeleteDomainJob implements ShouldQueue
         // Unlock immutable .user.ini files so the directory can be cleaned up
         $this->unlockUserIniFiles($domain);
 
+        if ($domain->djangoApp !== null) {
+            try {
+                app(\App\Services\DjangoAppService::class)->remove($domain->djangoApp);
+            } catch (\Throwable $e) {
+                Log::warning("Failed to remove Django supervisor config for {$domain->fqdn}: {$e->getMessage()}");
+            }
+        }
+
         $configService->removeConfigs($domain);
 
         if ($domain->phpVersion && in_array($domain->type, [DomainType::ApacheReverseProxy, DomainType::CaddyFastCgi], true)) {

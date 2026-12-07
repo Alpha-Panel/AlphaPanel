@@ -29,6 +29,7 @@ use App\Http\Controllers\DomainLogController;
 use App\Http\Controllers\DomainModSecurityController;
 use App\Http\Controllers\DomainPackageManagerController;
 use App\Http\Controllers\DomainProvisionController;
+use App\Http\Controllers\DomainDjangoController;
 use App\Http\Controllers\DomainSupervisorController;
 use App\Http\Controllers\DomainUserController;
 use App\Http\Controllers\FileManagerController;
@@ -304,6 +305,13 @@ Route::middleware('auth')->group(function (): void {
     Route::post('domains/{domain}/supervisor/workers/restart', [DomainSupervisorController::class, 'restartFrankenphpWorkers'])->name('domains.supervisor.workers.restart');
     Route::post('domains/{domain}/supervisor/optimize', [DomainSupervisorController::class, 'runOptimize'])->name('domains.supervisor.optimize');
     Route::post('domains/{domain}/supervisor/artisan', [DomainSupervisorController::class, 'runArtisan'])->name('domains.supervisor.artisan');
+
+    // Django app (per domain, gunicorn in php-code-server)
+    Route::get('domains/{domain}/django', [DomainDjangoController::class, 'index'])->name('domains.django.index');
+    Route::post('domains/{domain}/django', [DomainDjangoController::class, 'update'])->name('domains.django.update');
+    Route::post('domains/{domain}/django/restart', [DomainDjangoController::class, 'restart'])->name('domains.django.restart');
+    Route::get('domains/{domain}/django/logs', [DomainDjangoController::class, 'logs'])->name('domains.django.logs');
+    Route::post('domains/{domain}/django/action', [DomainDjangoController::class, 'runAction'])->name('domains.django.action');
 
     // Cron Jobs (per domain)
     Route::get('domains/{domain}/cron-jobs', [DomainCronJobController::class, 'index'])->name('domains.cron-jobs.index');

@@ -155,6 +155,11 @@ class Domain extends Model
         return $this->hasOne(PhpSetting::class);
     }
 
+    public function djangoApp(): HasOne
+    {
+        return $this->hasOne(DomainDjangoApp::class);
+    }
+
     public function supervisors(): HasMany
     {
         return $this->hasMany(DomainSupervisor::class);

@@ -808,6 +808,41 @@ class CaddyConfigRenderer
     }
 
     /**
+     * Django sites: static/media straight from disk, everything else to gunicorn over
+     * the unix socket in /run/php (shared php-code-server <-> frankenphp volume).
+     *
+     * @return array<int, string>
+     */
+    private function renderDjangoHandler(Domain $domain, string $indent): array
+    {
+        $app = $domain->djangoApp;
+
+        if ($app === null || ! $app->enabled) {
+            return [];
+        }
+
+        $lines = [];
+
+        foreach ([[$app->static_url, $app->staticPath()], [$app->media_url, $app->mediaPath()]] as [$url, $path]) {
+            if ($path === null || ! preg_match('#^/[A-Za-z0-9._\-/]*/$#', (string) $url)) {
+                continue;
+            }
+
+            $lines[] = "{$indent}handle_path {$url}* {";
+            $lines[] = "{$indent}    root * {$path}";
+            $lines[] = "{$indent}    file_server";
+            $lines[] = "{$indent}}";
+            $lines[] = '';
+        }
+
+        $lines[] = "{$indent}reverse_proxy unix/{$app->socketPath()} {";
+        $lines[] = "{$indent}    header_up X-Real-IP {client_ip}";
+        $lines[] = "{$indent}}";
+
+        return $lines;
+    }
+
+    /**
      * Render the main application handler (php_server or reverse_proxy to Apache).
      *
      * @return array<int, string>
@@ -815,6 +850,11 @@ class CaddyConfigRenderer
     private function renderMainHandler(Domain $domain, string $fqdn, string $rootPath, string $indent): array
     {
         $lines = [];
+
+        $djangoLines = $this->renderDjangoHandler($domain, $indent);
+        if ($djangoLines !== []) {
+            return $djangoLines;
+        }
 
         if ($domain->type === DomainType::CaddyWebServer) {
             if ($domain->enable_worker) {

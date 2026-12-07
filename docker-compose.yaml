@@ -149,6 +149,11 @@ services:
         - ./php-code-server/8.5/fpm.d/:/etc/php/8.5/fpm/pool.d/
         - ./php-code-server/8.6/fpm.d/:/etc/php/8.6/fpm/pool.d/
         - ./frankenphp/imagick-policy.xml:/etc/ImageMagick-6/policy.xml
+    extra_hosts:
+      # Hosted sites reach the panel API via https://${PANEL_DOMAIN}:8443.
+      # Docker DNS would resolve the alias to alpha_panel_web:443, so pin it to
+      # the published host port instead.
+      - "${PANEL_DOMAIN}:${PRIVATE_NETWORK_IP}"
     networks:
       - vhost_network
     depends_on:

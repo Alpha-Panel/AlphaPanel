@@ -281,6 +281,12 @@
                                 <i class="fa-solid fa-angle-right quick-link-arrow"></i>
                             </Link>
 
+                            <Link v-if="can('domain.supervisor.view')" :href="route('domains.django.index', domain.id)" class="quick-link">
+                                <i class="fa-brands fa-python quick-link-icon"></i>
+                                <span class="quick-link-label">{{ t('Django') }}</span>
+                                <i class="fa-solid fa-angle-right quick-link-arrow"></i>
+                            </Link>
+
                             <button type="button" @click="openJenkinsModal(domain.fqdn)" class="quick-link">
                                 <i class="fa-brands fa-jenkins quick-link-icon"></i>
                                 <span class="quick-link-label">{{ t('Jenkins file') }}</span>

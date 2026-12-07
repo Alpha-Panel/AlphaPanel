@@ -29,7 +29,7 @@ class PostgresAdminService
         return $this->pdo;
     }
 
-    private function connectTo(string $dbName): PDO
+    protected function connectTo(string $dbName): PDO
     {
         $host = config('panel.pg_admin_host');
         $user = config('panel.pg_admin_user');
@@ -92,10 +92,10 @@ class PostgresAdminService
     }
 
     /**
-     * Create a PostgreSQL database owned by the given user and grant schema access.
+     * Create a PostgreSQL database owned by the given user and lock it down.
      *
-     * Grants ALL on the public schema to the owner, required in PostgreSQL 15+
-     * where the PUBLIC role no longer has CREATE on public by default.
+     * New databases are isolated: CONNECT/TEMP and the public schema are revoked from PUBLIC,
+     * so only the owner (and users granted later) can connect.
      *
      * @throws PDOException|\RuntimeException
      */
@@ -112,13 +112,56 @@ class PostgresAdminService
         $db->exec("CREATE DATABASE \"{$safeDb}\" OWNER \"{$safeOwner}\"");
         Log::info("Created PostgreSQL database: {$safeDb} (owner: {$safeOwner})");
 
-        // Grant public schema access in the new database (needed in PG 15+)
-        $dbConn = $this->connectTo($safeDb);
-        $dbConn->exec("GRANT ALL ON SCHEMA public TO \"{$safeOwner}\"");
+        $this->isolateDatabase($safeDb, $safeOwner);
     }
 
     /**
-     * Grant access on an existing database to an additional user.
+     * Restrict a database so that only explicitly granted roles can connect to it.
+     *
+     * Idempotent. Revokes the default PUBLIC privileges (CONNECT, TEMP on the database,
+     * CREATE/USAGE on the public schema) and grants full rights to the owner.
+     *
+     * @throws PDOException
+     */
+    public function isolateDatabase(string $dbName, ?string $ownerUser = null): void
+    {
+        $safeDb = $this->sanitizeIdentifier($dbName);
+        $safeOwner = $ownerUser !== null ? $this->sanitizeIdentifier($ownerUser) : $this->databaseOwner($safeDb);
+
+        $db = $this->connect();
+        $db->exec("REVOKE ALL ON DATABASE \"{$safeDb}\" FROM PUBLIC");
+
+        if ($safeOwner !== null) {
+            $db->exec("GRANT ALL ON DATABASE \"{$safeDb}\" TO \"{$safeOwner}\"");
+        }
+
+        $dbConn = $this->connectTo($safeDb);
+        $dbConn->exec('REVOKE ALL ON SCHEMA public FROM PUBLIC');
+
+        if ($safeOwner !== null) {
+            $dbConn->exec("GRANT ALL ON SCHEMA public TO \"{$safeOwner}\"");
+        }
+
+        Log::info("Isolated PostgreSQL database: {$safeDb}");
+    }
+
+    /**
+     * Return the owning role of a database, or null when it does not exist.
+     */
+    public function databaseOwner(string $dbName): ?string
+    {
+        $safe = $this->sanitizeIdentifier($dbName);
+        $stmt = $this->connect()->prepare(
+            'SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = ?'
+        );
+        $stmt->execute([$safe]);
+        $owner = $stmt->fetchColumn();
+
+        return $owner === false ? null : (string) $owner;
+    }
+
+    /**
+     * Grant a user full access on one existing database only.
      *
      * @throws PDOException
      */
@@ -126,13 +169,22 @@ class PostgresAdminService
     {
         $safeDb = $this->sanitizeIdentifier($dbName);
         $safeUser = $this->sanitizeIdentifier($username);
+        $owner = $this->databaseOwner($safeDb);
+
         $db = $this->connect();
-        $db->exec("GRANT CONNECT ON DATABASE \"{$safeDb}\" TO \"{$safeUser}\"");
+        $db->exec("GRANT ALL ON DATABASE \"{$safeDb}\" TO \"{$safeUser}\"");
 
         $dbConn = $this->connectTo($safeDb);
         $dbConn->exec("GRANT ALL ON SCHEMA public TO \"{$safeUser}\"");
         $dbConn->exec("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO \"{$safeUser}\"");
         $dbConn->exec("GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO \"{$safeUser}\"");
+
+        if ($owner !== null && $owner !== $safeUser) {
+            $safeOwner = $this->sanitizeIdentifier($owner);
+            $dbConn->exec("ALTER DEFAULT PRIVILEGES FOR ROLE \"{$safeOwner}\" IN SCHEMA public GRANT ALL ON TABLES TO \"{$safeUser}\"");
+            $dbConn->exec("ALTER DEFAULT PRIVILEGES FOR ROLE \"{$safeOwner}\" IN SCHEMA public GRANT ALL ON SEQUENCES TO \"{$safeUser}\"");
+        }
+
         Log::info("Granted privileges on {$safeDb} to {$safeUser}");
     }
 

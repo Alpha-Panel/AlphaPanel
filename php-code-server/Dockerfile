@@ -91,6 +91,13 @@ COPY --from=composer:2.10.3 /usr/bin/composer /usr/local/bin/composer
 
 RUN ln -sf /usr/bin/python3 /usr/bin/python
 
+# Django sites run as gunicorn programs from per-domain venvs (created from the panel).
+# venv/pip + compiler and common client libs so mysqlclient, psycopg2, Pillow etc. build.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3-venv python3-pip python3-dev build-essential \
+      libpq-dev default-libmysqlclient-dev libjpeg-dev zlib1g-dev libffi-dev libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install Go from the official binary, checksum-pinned. 1.26.11 carries the stdlib
 # security fixes missing from 1.26.5 (net/http HTTP/1+HTTP/2 crashes, crypto/x509,
 # html/template...). To bump: version + sha256 from https://go.dev/dl/?mode=json.
