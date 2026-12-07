@@ -46,10 +46,20 @@ class DomainDjangoApp extends Model
         return 'django-'.str_replace('.', '-', $this->domain->fqdn);
     }
 
+    /**
+     * Per-domain directory under the shared /run/php volume. The panel creates it
+     * (root) and hands it to the domain's FTP user, so gunicorn can bind as that user
+     * without /run/php itself ever being tenant-writable.
+     */
+    public function socketDir(): string
+    {
+        return '/run/php/django/'.$this->domain->fqdn;
+    }
+
     /** Unix socket path, shared between php-code-server (gunicorn) and frankenphp (Caddy). */
     public function socketPath(): string
     {
-        return '/run/php/'.$this->domain->fqdn.'-django.sock';
+        return $this->socketDir().'/gunicorn.sock';
     }
 
     public function projectPath(): string

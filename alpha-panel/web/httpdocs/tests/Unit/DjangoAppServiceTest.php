@@ -38,18 +38,28 @@ class DjangoAppServiceTest extends TestCase
         return new DjangoAppService(Mockery::mock(PortainerService::class));
     }
 
-    public function test_wsgi_conf_drops_privileges_and_binds_unix_socket(): void
+    public function test_wsgi_conf_runs_as_tenant_and_binds_unix_socket(): void
     {
         $conf = $this->service()->buildConf($this->makeApp());
 
         $this->assertStringContainsString('[program:django-example-com]', $conf);
         $this->assertStringContainsString("'/var/www/vhosts/example.com/venv/bin/gunicorn'", $conf);
-        $this->assertStringContainsString("--bind 'unix:/run/php/example.com-django.sock'", $conf);
-        $this->assertStringContainsString("--user 'exampleuser'", $conf);
-        $this->assertStringContainsString("--group 'exampleuser'", $conf);
+        $this->assertStringContainsString("--bind 'unix:/run/php/django/example.com/gunicorn.sock'", $conf);
+        // Supervisor itself drops to the tenant: gunicorn master must never run as root.
+        $this->assertMatchesRegularExpression('/^\s*user=exampleuser$/m', $conf);
+        $this->assertStringNotContainsString('--user', $conf);
         $this->assertStringContainsString("--umask '007'", $conf);
         $this->assertStringNotContainsString('UvicornWorker', $conf);
         $this->assertStringContainsString('stdout_logfile=/var/log/django-example-com.log', $conf);
+    }
+
+    public function test_gunicorn_always_gets_panel_owned_config(): void
+    {
+        $conf = $this->service()->buildConf($this->makeApp());
+
+        $this->assertStringContainsString("'-c' '/etc/supervisor/conf.d/django-example-com.gunicorn.py'", $conf);
+        // -c must come before the app module so it is a real option, not tenant-influenced.
+        $this->assertLessThan(strpos($conf, "'mysite.wsgi:application'"), strpos($conf, "'-c'"));
     }
 
     public function test_asgi_conf_uses_uvicorn_worker(): void
