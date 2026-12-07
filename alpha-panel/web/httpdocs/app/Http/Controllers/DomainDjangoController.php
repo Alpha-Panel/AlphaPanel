@@ -230,7 +230,7 @@ class DomainDjangoController extends Controller
         return [
             'enabled' => false,
             'server_type' => DomainDjangoApp::SERVER_WSGI,
-            'python_version' => DomainDjangoApp::PYTHON_SYSTEM,
+            'python_version' => DomainDjangoApp::PYTHON_LATEST,
             'package_manager' => DomainDjangoApp::PM_AUTO,
             'settings_module' => null,
             'env' => [],

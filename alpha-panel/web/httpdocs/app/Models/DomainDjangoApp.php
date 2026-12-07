@@ -49,6 +49,8 @@ class DomainDjangoApp extends Model
 
     public const PYTHON_SYSTEM = 'system';
 
+    public const PYTHON_LATEST = 'latest';
+
     public const PM_AUTO = 'auto';
 
     public const PM_PIP = 'pip';
@@ -61,14 +63,20 @@ class DomainDjangoApp extends Model
     /** @return list<string> selectable Python versions, `system` first. */
     public static function pythonVersions(): array
     {
-        $versions = config('panel.django_python_versions', ['3.11', '3.12', '3.13']);
+        $versions = config('panel.django_python_versions', ['3.11', '3.12', '3.13', '3.14', '3.15']);
 
-        return [self::PYTHON_SYSTEM, ...array_values(array_map('strval', $versions))];
+        return [self::PYTHON_LATEST, self::PYTHON_SYSTEM, ...array_values(array_map('strval', $versions))];
     }
 
     public static function isForbiddenEnvName(string $name): bool
     {
         return in_array($name, self::FORBIDDEN_ENV, true) || str_starts_with($name, 'LD_');
+    }
+
+    /** `latest`: newest stable CPython satisfying requires-python, resolved when the venv is created. */
+    public function isLatestPython(): bool
+    {
+        return $this->python_version === self::PYTHON_LATEST;
     }
 
     public function usesSystemPython(): bool

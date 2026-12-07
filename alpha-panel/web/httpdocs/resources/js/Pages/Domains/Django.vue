@@ -64,7 +64,7 @@
                         <div>
                             <label :class="labelCls">{{ t('Python version') }}</label>
                             <select v-model="form.python_version" :class="fieldCls">
-                                <option v-for="v in python_versions" :key="v" :value="v">{{ v === 'system' ? t('System (Debian python3)') : v }}</option>
+                                <option v-for="v in python_versions" :key="v" :value="v">{{ v === 'system' ? t('System (Debian python3)') : v === 'latest' ? t('Latest stable (newest available)') : v }}</option>
                             </select>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('Changing the version recreates the virtualenv on the next Deploy.') }}</p>
                         </div>

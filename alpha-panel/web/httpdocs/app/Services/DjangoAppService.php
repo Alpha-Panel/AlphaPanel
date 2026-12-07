@@ -35,6 +35,62 @@ class DjangoAppService
     /** Panel-owned, empty gunicorn config baked into the php-code-server image (root:root 0644). */
     public const GUNICORN_CONF = '/etc/alphapanel/gunicorn.conf.py';
 
+
+    /**
+     * Python snippet (run with the image's python3) that prints the newest stable CPython
+     * major.minor uv can download which satisfies the project's `requires-python`
+     * (pyproject.toml), e.g. "3.15". Prerelease and free-threaded builds are ignored.
+     */
+    private const LATEST_PYTHON_RESOLVER = <<<'PY'
+import json, os, re, subprocess, sys
+
+def vt(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+def ok(cand, spec):
+    c = vt(cand)
+    for part in [p.strip() for p in spec.split(",") if p.strip()]:
+        m = re.match(r"(>=|<=|==|!=|~=|>|<)\s*([0-9][0-9.]*)(\.\*)?$", part)
+        if not m:
+            continue
+        op, ver, wild = m.group(1), m.group(2), m.group(3)
+        n = len(vt(ver))
+        t = vt(ver)
+        cc = c[:n] if wild or op in ("==", "!=") else c
+        if op == ">=" and not c >= t + (0,) * (3 - len(t)): return False
+        if op == ">" and not c > t + (0,) * (3 - len(t)): return False
+        if op == "<=" and not c[:len(t)] <= t: return False
+        if op == "<" and not c[:len(t)] < t: return False
+        if op == "==" and not cc == t: return False
+        if op == "!=" and cc == t: return False
+        if op == "~=" and not (c >= t + (0,) * (3 - len(t)) and c[:len(t) - 1] == t[:-1]): return False
+    return True
+
+spec = ""
+try:
+    import tomllib
+    with open("pyproject.toml", "rb") as fh:
+        spec = tomllib.load(fh).get("project", {}).get("requires-python", "") or ""
+except Exception:
+    pass
+
+out = subprocess.run([sys.argv[1], "python", "list", "--only-downloads", "--output-format", "json"],
+                     capture_output=True, text=True, check=True).stdout
+best = None
+for e in json.loads(out[out.index("["):]):
+    v = e.get("version", "")
+    if e.get("implementation") != "cpython" or e.get("variant") != "default":
+        continue
+    if not re.fullmatch(r"\d+\.\d+\.\d+", v) or not ok(v, spec):
+        continue
+    if best is None or vt(v) > vt(best):
+        best = v
+if best is None:
+    sys.stderr.write("No stable CPython satisfies requires-python '%s'.\n" % spec)
+    sys.exit(1)
+print("%d.%d" % vt(best)[:2])
+PY;
+
     /** Where the php-code-server Dockerfile installs uv (tar --strip-components=1 into /usr/local/bin). */
     public const UV_BIN = '/usr/local/bin/uv';
 
@@ -310,6 +366,12 @@ class DjangoAppService
         return implode("\n", $lines);
     }
 
+    /** Management steps print the effective settings module so wrong-settings problems are visible in the log. */
+    private function settingsEcho(): string
+    {
+        return 'echo "DJANGO_SETTINGS_MODULE=${DJANGO_SETTINGS_MODULE:-<unset: manage.py default>}"'."\n";
+    }
+
     private function scriptPrefix(DomainDjangoApp $app): string
     {
         $uv = escapeshellarg(self::UV_BIN);
@@ -350,6 +412,17 @@ class DjangoAppService
                         ."{$py} -m pip install --upgrade pip {$pkgs}\n";
                 }
 
+                if ($app->isLatestPython()) {
+                    // Resolved once, at setup time (downloads allowed). install_deps never changes the interpreter.
+                    $resolve = "need_uv\n"
+                        ."LATEST_PY=\$(python3 - \"\$UV\" <<'PYEOF'\n".self::LATEST_PYTHON_RESOLVER."\nPYEOF\n)\n"
+                        .'echo "==> newest stable Python satisfying requires-python: $LATEST_PY"'."\n";
+
+                    return $prefix.$guard."\n".$resolve
+                        .'"$UV" venv --clear --seed --python "$LATEST_PY" '."{$venv}\n"
+                        .'"$UV" pip install --python '."{$py} {$pkgs}\n";
+                }
+
                 $ver = escapeshellarg((string) $app->python_version);
 
                 return $prefix.$guard."\n"
@@ -361,20 +434,20 @@ class DjangoAppService
                 return $prefix.$this->installDepsScript($app, $venv, $py, $project, $pkgs);
 
             case 'collectstatic':
-                return $prefix."{$py} manage.py collectstatic --noinput\n";
+                return $prefix.$this->settingsEcho()."{$py} manage.py collectstatic --noinput\n";
 
             case 'check':
-                return $prefix."{$py} manage.py check --deploy\n";
+                return $prefix.$this->settingsEcho()."{$py} manage.py check --deploy\n";
 
             case 'migrate_plan':
-                return $prefix."{$py} manage.py migrate --plan\n";
+                return $prefix.$this->settingsEcho()."{$py} manage.py migrate --plan\n";
 
             case 'migrate':
                 if (! $app->allow_migrate) {
                     throw new \RuntimeException('Running migrations from the panel is disabled for this domain.');
                 }
 
-                return $prefix."{$py} manage.py migrate --noinput\n";
+                return $prefix.$this->settingsEcho()."{$py} manage.py migrate --noinput\n";
 
             default:
                 throw new \InvalidArgumentException("Unknown Django action: {$action}");
@@ -400,8 +473,8 @@ class DjangoAppService
         if [ ! -x "\$PY" ]; then echo "Virtualenv is missing: run 'Create virtualenv' (or Deploy) first." >&2; exit 1; fi
         export VIRTUAL_ENV={$venv}
         if [ "\$USE_UV" = 1 ] && [ -f uv.lock ]; then
-          echo "==> uv sync --frozen --no-dev --inexact (uv.lock)"
-          UV_PROJECT_ENVIRONMENT={$venv} "\$UV" sync --frozen --no-dev --inexact
+          echo "==> uv sync --frozen --no-dev --inexact --python \$PY (uv.lock)"
+          UV_PROJECT_ENVIRONMENT={$venv} UV_PYTHON_DOWNLOADS=never "\$UV" sync --frozen --no-dev --inexact --python "\$PY"
         elif [ -f requirements.txt ]; then
           echo "==> installing requirements.txt"
           if [ "\$USE_UV" = 1 ]; then "\$UV" pip install --python "\$PY" -r requirements.txt; else "\$PY" -m pip install -r requirements.txt; fi
@@ -487,7 +560,7 @@ class DjangoAppService
 
         $info = $this->venvInfo($app);
         $needsVenv = ! $info['ready'];
-        if (! $needsVenv && ! $app->usesSystemPython()) {
+        if (! $needsVenv && ! $app->usesSystemPython() && ! $app->isLatestPython()) {
             $have = implode('.', array_slice(explode('.', (string) $info['python']), 0, 2));
             $needsVenv = $have !== (string) $app->python_version;
             if ($needsVenv) {
@@ -509,6 +582,18 @@ class DjangoAppService
         foreach ($steps as [$label, $action]) {
             if (! $run($label, $action)) {
                 return ['success' => false, 'output' => implode("\n", $log)];
+            }
+
+            // The venv must still be on the requested interpreter after dependencies were installed.
+            if ($action === 'install_deps' && ! $app->usesSystemPython() && ! $app->isLatestPython()) {
+                $after = $this->venvInfo($app);
+                $have = implode('.', array_slice(explode('.', (string) $after['python']), 0, 2));
+                if ($have !== (string) $app->python_version) {
+                    $log[] = "##### Virtualenv is on Python {$have}, but {$app->python_version} was requested - deploy stopped.";
+
+                    return ['success' => false, 'output' => implode("\n", $log)];
+                }
+                $log[] = "Virtualenv Python: {$after['python']}";
             }
         }
 

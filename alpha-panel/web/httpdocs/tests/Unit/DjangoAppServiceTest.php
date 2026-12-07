@@ -119,9 +119,26 @@ class DjangoAppServiceTest extends TestCase
         $this->assertStringContainsString("UV='/usr/local/bin/uv'", $deps);
         $this->assertStringContainsString('need_uv', $deps);
         $this->assertStringNotContainsString(' uv pip', $deps);
-        $this->assertStringContainsString('sync --frozen --no-dev --inexact', $deps);
+        $this->assertStringContainsString('sync --frozen --no-dev --inexact --python "$PY"', $deps);
+        $this->assertStringContainsString('UV_PYTHON_DOWNLOADS=never', $deps);
         $this->assertStringContainsString('requirements.txt', $deps);
         $this->assertStringContainsString('pyproject.toml', $deps);
+    }
+
+    public function test_latest_python_resolves_newest_stable_at_setup_only(): void
+    {
+        $app = $this->makeApp('wsgi', ['python_version' => 'latest']);
+
+        $setup = $this->service()->actionScript($app, 'setup_venv');
+        $this->assertStringContainsString('LATEST_PY=$(python3 -', $setup);
+        $this->assertStringContainsString('requires-python', $setup);
+        $this->assertStringContainsString('"$UV" venv --clear --seed --python "$LATEST_PY"', $setup);
+
+        // install_deps always syncs against the venv's own interpreter, never a fresh download.
+        $deps = $this->service()->actionScript($app, 'install_deps');
+        $this->assertStringContainsString('--python "$PY"', $deps);
+        $this->assertStringContainsString('UV_PYTHON_DOWNLOADS=never', $deps);
+        $this->assertContains('latest', DomainDjangoApp::pythonVersions());
     }
 
     public function test_system_python_keeps_pip_behaviour(): void
@@ -145,6 +162,7 @@ class DjangoAppServiceTest extends TestCase
 
         $check = $this->service()->actionScript($app, 'check');
         $this->assertStringContainsString("manage.py check --deploy", $check);
+        $this->assertStringContainsString('echo "DJANGO_SETTINGS_MODULE=', $check);
         $this->assertStringContainsString("export DJANGO_SETTINGS_MODULE='alphapanel_settings'", $check);
         $this->assertStringContainsString("export API_KEY='it'\\''s'", $check);
         $this->assertStringContainsString('manage.py migrate --plan', $this->service()->actionScript($app, 'migrate_plan'));
