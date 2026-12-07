@@ -15,6 +15,13 @@ class DomainDjangoApp extends Model
         'domain_id',
         'enabled',
         'server_type',
+        'python_version',
+        'package_manager',
+        'settings_module',
+        'env',
+        'allow_migrate',
+        'max_requests',
+        'health_path',
         'app_module',
         'workers',
         'timeout',
@@ -31,9 +38,76 @@ class DomainDjangoApp extends Model
     {
         return [
             'enabled' => 'boolean',
+            'allow_migrate' => 'boolean',
+            'max_requests' => 'integer',
+            // Secrets live here; encrypted at rest (APP_KEY), JSON map of NAME => value.
+            'env' => 'encrypted:array',
             'workers' => 'integer',
             'timeout' => 'integer',
         ];
+    }
+
+    public const PYTHON_SYSTEM = 'system';
+
+    public const PM_AUTO = 'auto';
+
+    public const PM_PIP = 'pip';
+
+    public const PM_UV = 'uv';
+
+    /** Env names tenants may never set (they would change how the interpreter/gunicorn loads code). */
+    public const FORBIDDEN_ENV = ['PATH', 'PYTHONPATH', 'PYTHONSTARTUP', 'PYTHONHOME', 'GUNICORN_CMD_ARGS'];
+
+    /** @return list<string> selectable Python versions, `system` first. */
+    public static function pythonVersions(): array
+    {
+        $versions = config('panel.django_python_versions', ['3.11', '3.12', '3.13']);
+
+        return [self::PYTHON_SYSTEM, ...array_values(array_map('strval', $versions))];
+    }
+
+    public static function isForbiddenEnvName(string $name): bool
+    {
+        return in_array($name, self::FORBIDDEN_ENV, true) || str_starts_with($name, 'LD_');
+    }
+
+    public function usesSystemPython(): bool
+    {
+        return ($this->python_version ?: self::PYTHON_SYSTEM) === self::PYTHON_SYSTEM;
+    }
+
+    /**
+     * Environment handed to gunicorn (supervisor) and to management commands.
+     * settings_module always wins over a user-supplied DJANGO_SETTINGS_MODULE.
+     *
+     * @return array<string, string>
+     */
+    public function runtimeEnv(): array
+    {
+        $env = ['PYTHONUNBUFFERED' => '1'];
+
+        foreach ((array) ($this->env ?? []) as $k => $v) {
+            if (is_string($k) && ! self::isForbiddenEnvName($k)) {
+                $env[$k] = (string) $v;
+            }
+        }
+
+        if ($this->settings_module) {
+            $env['DJANGO_SETTINGS_MODULE'] = $this->settings_module;
+        }
+
+        return $env;
+    }
+
+    /** Python/uv state lives in the domain dir so image rebuilds never break venv symlinks. */
+    public function pythonInstallDir(): string
+    {
+        return $this->domain->getBasePath().'/.python';
+    }
+
+    public function uvCacheDir(): string
+    {
+        return $this->domain->getBasePath().'/.cache/uv';
     }
 
     public function domain(): BelongsTo

@@ -45,6 +45,20 @@ class PanelApplyConfigsCommand extends Command
             return self::SUCCESS;
         }
 
+        if (! $this->option('dry-run')) {
+            // Supervisor confs for Django apps must follow panel updates (socket path, env, conf format)
+            // without anyone pressing Save; Caddy is regenerated below, hence --no-caddy.
+            try {
+                $args = ['--no-caddy' => true];
+                if ($fqdn = $this->option('domain')) {
+                    $args['--domain'] = $fqdn;
+                }
+                $this->call('panel:django-resync', $args);
+            } catch (\Throwable $e) {
+                $this->warn("Django resync failed: {$e->getMessage()}");
+            }
+        }
+
         $this->info("Regenerating Caddyfile configs for {$domains->count()} domain(s)...");
         $this->newLine();
 

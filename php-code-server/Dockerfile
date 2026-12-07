@@ -98,6 +98,32 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libpq-dev default-libmysqlclient-dev libjpeg-dev zlib1g-dev libffi-dev libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# uv (Python version + package manager for Django sites), checksum-pinned like Go/Node below.
+# To bump: version + sha256 from https://github.com/astral-sh/uv/releases (uv-<arch>-unknown-linux-gnu.tar.gz.sha256).
+# Python interpreters are NOT baked in: uv downloads them into <domain>/.python on demand, so an
+# image rebuild never breaks a tenant's venv symlinks and tenants stay isolated.
+ARG UV_VERSION=0.13.13
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) arch=x86_64;  sha=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 ;; \
+      arm64) arch=aarch64; sha=0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e ;; \
+      *) echo "Unsupported architecture for uv" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSLo /tmp/uv.tgz "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz"; \
+    echo "${sha}  /tmp/uv.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/uv.tgz -C /usr/local/bin --strip-components=1 --no-same-owner; \
+    rm /tmp/uv.tgz; \
+    uv --version
+ENV UV_NO_CACHE=0 UV_PYTHON_DOWNLOADS=automatic UV_LINK_MODE=copy
+
+# Panel-owned, empty gunicorn config. Every Django program is started with
+# `-c /etc/alphapanel/gunicorn.conf.py`, so the tenant-writable ./gunicorn.conf.py in the
+# project directory is never auto-loaded. Must stay root:root 0644.
+RUN install -d -m 0755 -o root -g root /etc/alphapanel \
+ && printf '# Managed by AlphaPanel. Intentionally empty: all settings are passed on the command line.\n' > /etc/alphapanel/gunicorn.conf.py \
+ && chown root:root /etc/alphapanel/gunicorn.conf.py \
+ && chmod 0644 /etc/alphapanel/gunicorn.conf.py
+
 # Install Go from the official binary, checksum-pinned. 1.26.11 carries the stdlib
 # security fixes missing from 1.26.5 (net/http HTTP/1+HTTP/2 crashes, crypto/x509,
 # html/template...). To bump: version + sha256 from https://go.dev/dl/?mode=json.

@@ -310,6 +310,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('domains/{domain}/django', [DomainDjangoController::class, 'index'])->name('domains.django.index');
     Route::post('domains/{domain}/django', [DomainDjangoController::class, 'update'])->name('domains.django.update');
     Route::post('domains/{domain}/django/restart', [DomainDjangoController::class, 'restart'])->name('domains.django.restart');
+    Route::get('domains/{domain}/django/status', [DomainDjangoController::class, 'status'])->name('domains.django.status');
     Route::get('domains/{domain}/django/logs', [DomainDjangoController::class, 'logs'])->name('domains.django.logs');
     Route::post('domains/{domain}/django/action', [DomainDjangoController::class, 'runAction'])->name('domains.django.action');
 
