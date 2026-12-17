@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AlphaPanel-Docker Installer Bootstrap
-# Installs prerequisites, then hands off to the Python Flask wizard.
+# Start the Flask wizard, or use --restore inside an extracted installation.
 set -euo pipefail
 
 REPO_URL="${ALPHAPANEL_REPO_URL:-https://github.com/Alpha-Panel/AlphaPanel.git}"
@@ -21,17 +21,48 @@ semver_ge() {
     [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]
 }
 
-[ "$(id -u)" -eq 0 ] || die "Run as root: sudo bash install.sh"
+usage() {
+    echo "Usage: sudo bash install.sh [--restore]"
+    echo "  No arguments: start the web installer."
+    echo "  --restore: git pull and start the existing installation next to this script."
+}
+
+MODE=install
+case "$#:${1:-}" in
+    0:) ;;
+    1:--restore) MODE=restore ;;
+    1:-h|1:--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+[ "$(id -u)" -eq 0 ] || die "Run as root with sudo bash install.sh ${1:-}"
+
+if [ "$MODE" = restore ]; then
+    cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+    INSTALL_DIR="$PWD"
+    say "Checking restored installation at ${INSTALL_DIR}..."
+    [ -d .git ] || die "Missing .git directory. Include the Git checkout in the archive."
+    for file in docker-compose.yaml .env alpha-panel/web/httpdocs/.env mysql/data/ibdata1; do
+        [ -f "$file" ] && [ -s "$file" ] || die "Missing or empty $file. Check the extracted archive."
+    done
+    for file in ftp-config/users.env secrets/cloudflare.ini frankenphp/php.ini; do
+        [ -f "$file" ] || die "Missing bind-mounted file: $file. Check the extracted archive."
+    done
+    [ -d mysql/data/mysql ] || die "Missing MySQL system directory: mysql/data/mysql."
+fi
 
 # IG5 — warn if repo URL still points at the placeholder.
-case "$REPO_URL" in
-    *YOUR_USERNAME*|*your-username*)
+case "$MODE:$REPO_URL" in
+    install:*YOUR_USERNAME*|install:*your-username*)
         die "ALPHAPANEL_REPO_URL still contains the YOUR_USERNAME placeholder. Set it to your real fork before running."
         ;;
 esac
 
 # IG3 — disk space sanity check.
 TARGET_FOR_DF="$(dirname "${INSTALL_DIR}")"
+if [ "$MODE" = restore ]; then
+    TARGET_FOR_DF="$INSTALL_DIR"
+fi
 [ -d "$TARGET_FOR_DF" ] || TARGET_FOR_DF="/"
 AVAIL_KB="$(df -Pk "$TARGET_FOR_DF" | awk 'NR==2 {print $4}')"
 AVAIL_GB=$(( AVAIL_KB / 1024 / 1024 ))
@@ -50,41 +81,52 @@ say "Detected OS: ${PRETTY_NAME:-$OS_ID}"
 
 case "$OS_ID" in
     ubuntu|debian)
-        apt-get update -qq
-        say "Installing prerequisites (curl, git, python3, python3-venv, python3-pip, openssl)..."
-        apt-get install -y curl git python3 python3-venv python3-pip openssl >/dev/null
+        install_packages() { apt-get update -qq && apt-get install -y "$@" >/dev/null; }
         ;;
     centos|rhel|rocky|almalinux|fedora)
-        say "Installing prerequisites (curl, git, python3, python3-pip, openssl)..."
-        dnf install -y curl git python3 python3-pip openssl >/dev/null
+        install_packages() { dnf install -y "$@" >/dev/null; }
         ;;
     *)
         die "Unsupported OS: $OS_ID"
         ;;
 esac
-ok "Prerequisites installed."
 
-# IG6 — re-verify CLI tools after package install (defensive).
-for tool in curl git python3 openssl; do
-    command -v "$tool" >/dev/null 2>&1 || die "Required tool '$tool' not on PATH after install."
-done
+if [ "$MODE" = install ]; then
+    say "Installing wizard prerequisites..."
+    packages=(curl git python3 python3-pip openssl)
+    case "$OS_ID" in ubuntu|debian) packages+=(python3-venv) ;; esac
+    install_packages "${packages[@]}"
+    ok "Prerequisites installed."
 
-# IG4 — Python 3.10+ check.
-PY_VER="$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
-PY_MAJOR="${PY_VER%%.*}"
-PY_MINOR="${PY_VER##*.}"
-if [ "$PY_MAJOR" -lt "$MIN_PY_MAJOR" ] || { [ "$PY_MAJOR" -eq "$MIN_PY_MAJOR" ] && [ "$PY_MINOR" -lt "$MIN_PY_MINOR" ]; }; then
-    die "Python ${MIN_PY_MAJOR}.${MIN_PY_MINOR}+ required (installer uses type hints). Found: ${PY_VER}."
+    # IG6 — re-verify CLI tools after package install (defensive).
+    for tool in curl git python3 openssl; do
+        command -v "$tool" >/dev/null 2>&1 || die "Required tool '$tool' not on PATH after install."
+    done
+
+    # IG4 — Python 3.10+ check.
+    PY_VER="$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
+    PY_MAJOR="${PY_VER%%.*}"
+    PY_MINOR="${PY_VER##*.}"
+    if [ "$PY_MAJOR" -lt "$MIN_PY_MAJOR" ] || { [ "$PY_MAJOR" -eq "$MIN_PY_MAJOR" ] && [ "$PY_MINOR" -lt "$MIN_PY_MINOR" ]; }; then
+        die "Python ${MIN_PY_MAJOR}.${MIN_PY_MINOR}+ required (installer uses type hints). Found: ${PY_VER}."
+    fi
+    ok "Python ${PY_VER} OK."
+elif ! command -v git >/dev/null 2>&1; then
+    say "Installing Git..."
+    install_packages git ca-certificates
 fi
-ok "Python ${PY_VER} OK."
 
 if ! command -v docker >/dev/null 2>&1; then
     say "Installing Docker via get.docker.com..."
+    command -v curl >/dev/null 2>&1 || install_packages curl ca-certificates
     curl -fsSL https://get.docker.com | sh
     systemctl enable --now docker
     ok "Docker installed."
 else
     ok "Docker already installed: $(docker --version)"
+    if [ "$MODE" = restore ]; then
+        systemctl enable --now docker
+    fi
 fi
 
 # DG2 — log rotation defaults so json-file logs don't grow unbounded.
@@ -94,6 +136,8 @@ if [ ! -f "$DOCKER_DAEMON_JSON" ]; then
     mkdir -p /etc/docker
     cat > "$DOCKER_DAEMON_JSON" <<'EOF'
 {
+  "live-restore": true,
+  "userland-proxy": false,
   "log-driver": "json-file",
   "log-opts": {
     "max-size": "10m",
@@ -101,7 +145,10 @@ if [ ! -f "$DOCKER_DAEMON_JSON" ]; then
   }
 }
 EOF
-    systemctl restart docker || warn "Docker restart failed — apply daemon.json manually."
+    if ! systemctl restart docker; then
+        [ "$MODE" = install ] || die "Docker restart failed. Check systemctl status docker."
+        warn "Docker restart failed — apply daemon.json manually."
+    fi
     ok "Docker daemon.json log rotation configured."
 else
     ok "Docker daemon.json already present (not overwritten)."
@@ -119,8 +166,13 @@ docker ps >/dev/null 2>&1 || die "Docker daemon failed to become ready within 30
 ok "Docker daemon ready."
 
 # IG1 — Compose plugin + version ≥ 2.20.3 (required for `include:`).
-docker compose version >/dev/null 2>&1 || die "Docker Compose plugin missing. Install: https://docs.docker.com/compose/install/"
+if ! docker compose version >/dev/null 2>&1; then
+    [ "$MODE" = restore ] || die "Docker Compose plugin missing. Install: https://docs.docker.com/compose/install/"
+    say "Installing Docker Compose plugin..."
+    install_packages docker-compose-plugin
+fi
 COMPOSE_VERSION="$(docker compose version --short 2>/dev/null || true)"
+COMPOSE_VERSION="${COMPOSE_VERSION#v}"
 if [ -z "$COMPOSE_VERSION" ]; then
     die "Could not read Docker Compose version."
 fi
@@ -140,6 +192,42 @@ else
 fi
 cd "${INSTALL_DIR}"
 ok "Repo ready."
+
+# A pull can introduce new PHP bind mounts. Keep existing tuning intact.
+say "Materializing stub files (php.ini, supervisor confs)..."
+for stub in frankenphp/php.ini.stub php-code-server/*/php.ini.stub php-code-server/supervisor.d/php-fpm-*.conf.stub; do
+    target="${stub%.stub}"
+    if [ -f "$stub" ] && [ ! -e "$target" ]; then
+        cp "$stub" "$target"
+    fi
+done
+ok "Stub files materialized."
+
+if [ "$MODE" = restore ]; then
+    docker compose config --quiet
+
+    # The postgres service mounts ./postgres at /var/lib/postgresql.
+    # Refuse to initialize an empty cluster next to data from a different major.
+    pg_image="$(docker compose config --images postgres)"
+    [[ "$pg_image" =~ :([0-9]+)- ]] || die "Cannot determine PostgreSQL major version from $pg_image."
+    pg_major="${BASH_REMATCH[1]}"
+    pg_data=postgres/data
+    if (( pg_major >= 18 )); then
+        pg_data="postgres/$pg_major/docker"
+    fi
+    if [ ! -f "$pg_data/PG_VERSION" ] || [ "$(<"$pg_data/PG_VERSION")" != "$pg_major" ]; then
+        die "Expected PostgreSQL $pg_major data at $pg_data. Check the archive, POSTGRESQL_VERSION and the postgres mount."
+    fi
+
+    # This host directory is outside the project archive. Preserve existing backups.
+    if [ ! -d /root/backup ]; then
+        install -d -m 0770 -o 1000 -g 1000 /root/backup
+    fi
+
+    # Match the wizard's build step, including the shared FrankenPHP image.
+    say "Building and starting restored services..."
+    exec docker compose up -d --build
+fi
 
 say "Creating installer virtualenv..."
 if [ ! -x ".installer-venv/bin/python" ]; then
@@ -161,23 +249,6 @@ if [ ! -f "${INSTALL_DIR}/ftp-config/users.env" ]; then
     printf 'USERS=""\n' > "${INSTALL_DIR}/ftp-config/users.env"
     ok "ftp-config/users.env created."
 fi
-
-say "Materializing stub files (php.ini, supervisor confs)..."
-# FrankenPHP main php.ini — panel-editable, mounted into the frankenphp container.
-# Materialized from stub once; gitignored afterward so pulls never clobber tuning.
-stub="${INSTALL_DIR}/frankenphp/php.ini.stub"
-target="${INSTALL_DIR}/frankenphp/php.ini"
-[ -f "$stub" ] && [ ! -f "$target" ] && cp "$stub" "$target"
-for ver in 7.0 7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5 8.6; do
-    stub="${INSTALL_DIR}/php-code-server/${ver}/php.ini.stub"
-    target="${INSTALL_DIR}/php-code-server/${ver}/php.ini"
-    [ -f "$stub" ] && [ ! -f "$target" ] && cp "$stub" "$target"
-
-    stub="${INSTALL_DIR}/php-code-server/supervisor.d/php-fpm-${ver}.conf.stub"
-    target="${INSTALL_DIR}/php-code-server/supervisor.d/php-fpm-${ver}.conf"
-    [ -f "$stub" ] && [ ! -f "$target" ] && cp "$stub" "$target"
-done
-ok "Stub files materialized."
 
 say "Preparing data directories and permissions..."
 # n8n runs as the unprivileged `node` user (UID/GID 1000) inside the container.

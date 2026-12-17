@@ -192,6 +192,38 @@ with `missing rw permissions on JENKINS_HOME` if the directory stays root-owned.
 docker compose exec alpha_panel_web php artisan add-admin-user
 ```
 
+### Move an existing installation to another server
+
+On the source host, stop the stack with `docker compose down` before archiving
+the entire project directory. Include `.git`, both `.env` files, secrets,
+database directories, panel dependencies and built assets. Transfer the archive
+securely and extract it as root with `tar --numeric-owner -xzpf` to preserve
+ownership and permissions. Copy `/root/backup` and any other external mounts
+separately. Docker volumes outside the project are not in the archive.
+
+Before starting on the destination, check `PRIVATE_NETWORK_IP`, `PUBLIC_NETWORK_IP`
+and any FTP address overrides in the root `.env`. If the IP or path changed,
+review DNS records and the panel's `DNS_DEFAULT_IP` and `COMPOSE_PROJECT_ROOT_HOST`
+in `alpha-panel/web/httpdocs/.env`. Keep the original keys and database versions.
+
+Run from the extracted directory on a supported Linux host with systemd:
+
+```bash
+sudo bash install.sh --restore
+sudo docker compose ps
+```
+
+This uses the directory containing `install.sh` and skips the web wizard.
+It installs Git and Docker if missing,
+starts the service and creates `/etc/docker/daemon.json` only if absent. Creating
+that file restarts Docker.
+
+The script runs `git pull --ff-only` on the restored branch before validating
+Compose and running `docker compose up -d --build`. Make sure root can access
+the configured Git remote. A missing checkout, failed pull or PostgreSQL data
+layout/version mismatch stops the restore before Compose starts any services.
+The script does not run database upgrades or regenerate secrets.
+
 ---
 
 ## Security

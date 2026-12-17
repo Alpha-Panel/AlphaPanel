@@ -11,9 +11,17 @@
         <!-- Drag handle: resize the panel height (VS Code style). -->
         <div
             v-if="!dockCollapsed && !dockMaximized"
-            class="absolute inset-x-0 -top-0.75 z-10 h-1.5 cursor-row-resize hover:bg-accent/40"
-            @mousedown.prevent="startResize"
+            :class="[
+                'absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize touch-none select-none hover:bg-accent/40',
+                resizing ? 'bg-accent/40' : '',
+            ]"
+            @pointerdown.prevent="startResize"
         ></div>
+
+        <!-- While dragging, a full-screen shield keeps iframes/xterm from swallowing pointer events. -->
+        <Teleport to="body">
+            <div v-if="resizing" class="fixed inset-0 z-[2000000] cursor-row-resize select-none"></div>
+        </Teleport>
 
         <header class="flex h-8.5 shrink-0 items-center gap-1 border-b border-line-2 ps-2.5 pe-1.5">
             <span class="ap-eyebrow me-1.5 inline-flex shrink-0 items-center gap-1.5">
@@ -150,27 +158,65 @@ function toggleMaximize(): void {
     dockMaximized.value = !dockMaximized.value;
 }
 
-function startResize(event: MouseEvent): void {
+const resizing = ref(false);
+let stopResize: (() => void) | null = null;
+
+function startResize(event: PointerEvent): void {
+    if (event.button !== 0 || resizing.value) return;
+
+    const handle = event.currentTarget as HTMLElement;
+    const pointerId = event.pointerId;
     const startY = event.clientY;
     const startHeight = dockHeight.value;
     // ponytail: cap at 85% of the viewport so the header/tabs always stay reachable.
     const maxHeight = window.innerHeight * 0.85;
 
-    const onMove = (e: MouseEvent) => {
-        dockHeight.value = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight + (startY - e.clientY)));
+    let nextHeight = startHeight;
+    let frame = 0;
+
+    const apply = () => {
+        frame = 0;
+        dockHeight.value = nextHeight;
     };
-    const onUp = () => {
-        document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', onUp);
+    const onMove = (e: PointerEvent) => {
+        if (e.pointerId !== pointerId) return;
+        nextHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight + (startY - e.clientY)));
+        if (!frame) frame = requestAnimationFrame(apply);
+    };
+    const finish = () => {
+        if (frame) cancelAnimationFrame(frame);
+        dockHeight.value = nextHeight;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        window.removeEventListener('blur', finish);
+        try {
+            handle.releasePointerCapture(pointerId);
+        } catch {
+            /* already released */
+        }
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
+        resizing.value = false;
+        stopResize = null;
     };
 
+    try {
+        handle.setPointerCapture(pointerId);
+    } catch {
+        /* window listeners below still cover it */
+    }
+    resizing.value = true;
     document.body.style.cursor = 'row-resize';
     document.body.style.userSelect = 'none';
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    window.addEventListener('blur', finish);
+    stopResize = finish;
 }
+
+onBeforeUnmount(() => stopResize?.());
 </script>
 
 <style scoped>
