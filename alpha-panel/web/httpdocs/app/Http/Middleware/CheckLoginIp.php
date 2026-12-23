@@ -20,7 +20,8 @@ class CheckLoginIp
             // No more than a few a minute for one address: a refused address is one that keeps trying.
             RateLimiter::attempt('login-ip-denied:'.$request->ip(), 5, fn () => AuditLog::create([
                 'action' => 'login_ip_denied',
-                'summary' => "Sign-in refused by the login IP filter: {$request->method()} /".ltrim($request->path(), '/'),
+                // The route template, not the path: auth/sso/{token} carries a login token that is still valid.
+                'summary' => "Sign-in refused by the login IP filter: {$request->method()} /".ltrim($request->route()?->uri() ?? '', '/'),
             ]), 60);
 
             throw ValidationException::withMessages([

@@ -201,6 +201,19 @@ class LoginAddressFilterTest extends TestCase
         $this->assertStringNotContainsString($user->email, (string) $entry->summary.$entry->details);
     }
 
+    public function test_the_token_of_a_refused_login_link_is_not_written_to_the_audit_log(): void
+    {
+        $this->allowOnly(self::ALLOWED);
+        $token = str_repeat('t', 64);
+
+        $this->connectingFrom(self::ELSEWHERE)->get('/auth/sso/'.$token);
+
+        $entry = AuditLog::where('action', 'login_ip_denied')->where('ip_address', self::ELSEWHERE)->latest('id')->first();
+
+        $this->assertSame('Sign-in refused by the login IP filter: GET /auth/sso/{token}', $entry->summary);
+        $this->assertStringNotContainsString($token, $entry->summary.$entry->details);
+    }
+
     public function test_with_the_filter_off_every_address_signs_in(): void
     {
         $user = $this->someone();
