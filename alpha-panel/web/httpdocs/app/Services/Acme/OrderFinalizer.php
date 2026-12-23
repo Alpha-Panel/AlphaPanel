@@ -152,6 +152,16 @@ class OrderFinalizer
      */
     private function generateCsr(string $privateKeyPem, array $domains): string
     {
+        // The names go into an OpenSSL configuration file as they are: a line
+        // break in one of them adds sections that load arbitrary modules. Only
+        // the characters are checked, so names of domains that predate the
+        // stricter host name rule of the forms keep renewing.
+        foreach ($domains as $name) {
+            if (! is_string($name) || preg_match('/\A[A-Za-z0-9*._-]+\z/', $name) !== 1) {
+                throw new \InvalidArgumentException('A certificate can only be ordered for plain host names.');
+            }
+        }
+
         $primaryDomain = $domains[0];
 
         $tmpDir = sys_get_temp_dir().'/acme_csr_'.uniqid();

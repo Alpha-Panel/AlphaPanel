@@ -246,6 +246,16 @@ class PortainerService
     }
 
     /**
+     * Wait until Portainer has finished deploying a stack.
+     *
+     * @return array<string, mixed>
+     */
+    public function waitForStackDeployment(int $stackId, int $timeoutSeconds = 480): array
+    {
+        return $this->containers->waitForStackDeployment($stackId, $timeoutSeconds);
+    }
+
+    /**
      * List containers belonging to a Docker Compose project by label.
      *
      * @return array<int, array<string, mixed>>

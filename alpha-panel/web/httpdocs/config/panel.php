@@ -32,6 +32,9 @@ return [
     'frankenphp_container' => env('PANEL_FRANKENPHP_CONTAINER', 'frankenphp'),
     'frankenphp_restart_timeout' => (int) env('PANEL_FRANKENPHP_RESTART_TIMEOUT', 5),
     'caddy_reload_timeout' => (int) env('PANEL_CADDY_RELOAD_TIMEOUT', 300),
+    // Ask Caddy to validate the configuration on disk before the container is
+    // restarted; an invalid one would keep every site down after the restart.
+    'caddy_validate_before_restart' => (bool) env('PANEL_CADDY_VALIDATE_BEFORE_RESTART', true),
     'php_code_server_container' => env('PANEL_PHP_CODE_SERVER_CONTAINER', 'php-code-server'),
 
     /*
@@ -41,6 +44,11 @@ return [
     */
     'portainer_url' => env('PORTAINER_URL'),
     'docker_socket_proxy_url' => env('DOCKER_SOCKET_PROXY_URL', 'http://docker-socket-proxy:2375'),
+    // docker-socket-proxy serves the Docker API on this Unix socket (the docker_api
+    // volume) and on no TCP port. Direct Docker calls go through it whenever the
+    // panel container has it; the URL above then only supplies the Host header.
+    // Empty: always connect to the URL.
+    'docker_socket_proxy_socket' => env('DOCKER_SOCKET_PROXY_SOCKET', '/run/docker-api/docker.sock'),
     'portainer_api_key' => env('PORTAINER_API_KEY'),
     'portainer_endpoint_id' => env('PORTAINER_ENDPOINT_ID', 1),
     'compose_project_root' => env('COMPOSE_PROJECT_ROOT', '/docker_compose_project_root'),

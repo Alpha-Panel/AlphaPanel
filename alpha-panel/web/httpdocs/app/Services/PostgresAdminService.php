@@ -48,7 +48,7 @@ class PostgresAdminService
      */
     protected function sanitizeIdentifier(string $identifier): string
     {
-        if (! preg_match('/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/', $identifier)) {
+        if (! preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]{0,62}\z/', $identifier)) {
             throw new \InvalidArgumentException('Invalid PostgreSQL identifier.');
         }
 

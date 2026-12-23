@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Domain;
 use App\Services\PortainerService;
+use App\Support\TenantExec;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -37,6 +38,10 @@ class DomainPackageManagerController extends Controller
     {
         $this->authorize('viewPackages', $domain);
 
+        // Composer loads the project's plugins even for `show`: tenant code, so it
+        // runs as the tenant account.
+        $execUser = TenantExec::userFor($domain, request()->user());
+
         try {
             $result = $portainer->execInContainer(
                 self::PHP_CODE_SERVER_CONTAINER,
@@ -49,6 +54,7 @@ class DomainPackageManagerController extends Controller
                     ),
                 ],
                 600,
+                $execUser,
             );
 
             $rawOutput = trim($result->output);
@@ -141,6 +147,10 @@ class DomainPackageManagerController extends Controller
     {
         $this->authorize('viewPackages', $domain);
 
+        // Composer loads the project's plugins even for `show`: tenant code, so it
+        // runs as the tenant account.
+        $execUser = TenantExec::userFor($domain, request()->user());
+
         try {
             $result = $portainer->execInContainer(
                 self::PHP_CODE_SERVER_CONTAINER,
@@ -153,6 +163,7 @@ class DomainPackageManagerController extends Controller
                     ),
                 ],
                 600,
+                $execUser,
             );
 
             $rawOutput = trim($result->output);
@@ -267,11 +278,16 @@ class DomainPackageManagerController extends Controller
     ): JsonResponse {
         $this->authorize('managePackages', $domain);
 
+        // Composer scripts/plugins and npm lifecycle scripts are tenant code: they
+        // run as the tenant account, never as the container's root.
+        $execUser = TenantExec::userFor($domain, $request->user());
+
         try {
             $result = $portainer->execInContainer(
                 self::PHP_CODE_SERVER_CONTAINER,
                 ['sh', '-lc', $this->buildAppCommandScript($domain, $command)],
                 $timeout,
+                $execUser,
             );
 
             $combinedOutput = trim($result->output."\n".$result->errorOutput);

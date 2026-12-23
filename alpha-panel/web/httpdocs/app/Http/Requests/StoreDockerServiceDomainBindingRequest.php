@@ -17,7 +17,7 @@ class StoreDockerServiceDomainBindingRequest extends FormRequest
         return [
             'docker_service_id' => ['required', 'exists:docker_services,id'],
             'container_port' => ['required', 'integer', 'min:1', 'max:65535'],
-            'path_prefix' => ['nullable', 'string', 'max:255', 'regex:/^\/[a-zA-Z0-9\-_\/]*$/'],
+            'path_prefix' => ['nullable', 'string', 'max:255', 'regex:/\A\/[a-zA-Z0-9\-_.~\/]*\z/'],
         ];
     }
 
@@ -25,7 +25,7 @@ class StoreDockerServiceDomainBindingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'path_prefix.regex' => __('Path prefix must start with / and contain only letters, numbers, hyphens, underscores, and forward slashes.'),
+            'path_prefix.regex' => __('Path prefix must start with / and contain only letters, numbers, dots, tildes, hyphens, underscores, and forward slashes.'),
         ];
     }
 }

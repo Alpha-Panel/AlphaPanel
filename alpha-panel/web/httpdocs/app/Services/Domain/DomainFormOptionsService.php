@@ -23,10 +23,15 @@ class DomainFormOptionsService
     {
         $isAdmin = $user->isAdmin();
 
+        // Naming a parent or a linked domain takes the right to change it
+        // (ManageableDomain). Without it there is none to offer.
+        $mayRefer = $isAdmin || $user->can('domain.edit');
+
         return [
             'phpVersions' => PhpVersion::where('is_enabled', true)->orderBy('sort_order')->get(),
             'parentDomains' => Domain::query()
                 ->whereNull('parent_domain_id')
+                ->when(! $mayRefer, fn ($q) => $q->whereRaw('1 = 0'))
                 ->when(! $isAdmin, fn ($q) => $q->where(function ($q) use ($user): void {
                     $q->where('owner_user_id', $user->id)
                         ->orWhereHas('authorizedUsers', fn ($q) => $q->where('user_id', $user->id));
@@ -38,6 +43,7 @@ class DomainFormOptionsService
             'wildcardCatchallExists' => Domain::where('fqdn', '*')->exists(),
             'canCreateCatchall' => $isAdmin,
             'linkableDomains' => Domain::query()
+                ->when(! $mayRefer, fn ($q) => $q->whereRaw('1 = 0'))
                 ->when(! $isAdmin, fn ($q) => $q->where('owner_user_id', $user->id))
                 ->whereIn('mode', [DomainMode::Main->value, DomainMode::Addon->value])
                 ->orderBy('fqdn')

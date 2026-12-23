@@ -39,6 +39,12 @@ export function initializeColorBlindMode(): void {
     const initial = readFromStorage();
     mode.value = initial;
     applyMode(initial);
+    // Fires in the other same-origin documents: keeps open in-app tab iframes in step with the menu.
+    window.addEventListener('storage', (event) => {
+        if (event.key !== STORAGE_KEY && event.key !== null) return;
+        mode.value = readFromStorage();
+        applyMode(mode.value);
+    });
     initialized = true;
 }
 

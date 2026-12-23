@@ -55,6 +55,35 @@ class PortainerHttpClient
     }
 
     /**
+     * Guzzle options that carry a direct Docker API request to docker-socket-proxy.
+     *
+     * The proxy listens on a Unix socket that only the services managing
+     * containers mount, so the API is not reachable from the network. Until
+     * the panel container has that socket (the stack is still on the previous
+     * compose file, or DOCKER_SOCKET_PROXY_SOCKET is empty) the request goes
+     * to the URL over TCP as before.
+     *
+     * @return array<string, mixed>
+     */
+    public static function directDockerOptions(): array
+    {
+        $socket = (string) config('panel.docker_socket_proxy_socket', '');
+
+        if ($socket === '') {
+            return [];
+        }
+
+        // A queue worker started before the proxy must not keep a cached "missing".
+        clearstatcache(true, $socket);
+
+        // The socket is gone for a moment whenever the proxy restarts, and
+        // filetype() warns about a missing path.
+        return @filetype($socket) === 'socket'
+            ? ['curl' => [CURLOPT_UNIX_SOCKET_PATH => $socket]]
+            : [];
+    }
+
+    /**
      * Build the Portainer management API URL (not the Docker passthrough).
      */
     public function portainerApiUrl(string $path): string

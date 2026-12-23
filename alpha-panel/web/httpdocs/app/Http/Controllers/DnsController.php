@@ -87,9 +87,14 @@ class DnsController extends Controller
 
             $search = $request->input('search.value') ?? '';
             $records = $this->cloudflare->listRecords($zoneId, $search);
+            $ownRecordsOnly = $this->seesOwnRecordsOnly($request, $domain);
 
             $data = [];
             foreach ($records as $record) {
+                if ($ownRecordsOnly && ! $this->isWithinDomain($domain, (string) ($record->name ?? ''))) {
+                    continue;
+                }
+
                 $content = $record->type === 'MX'
                     ? "{$record->priority} {$record->content}"
                     : $record->content;
@@ -187,6 +192,10 @@ class DnsController extends Controller
             'dns_id' => $dnsId,
         ];
         $submittedData = $validated;
+
+        if ($isUpdate && ! $this->isCloudflareRecordId($dnsId)) {
+            return response()->json(['status' => 'error', 'message' => __('The DNS record id is invalid.')], 422);
+        }
 
         try {
             $zoneId = $this->cloudflare->getZoneId($apexDomain);
@@ -317,7 +326,7 @@ class DnsController extends Controller
     private function destroyCloudflareRecord(Request $request, Domain $domain): JsonResponse
     {
         $validated = $request->validate([
-            'dns_id' => ['required', 'string'],
+            'dns_id' => ['required', 'string', 'regex:/\A[a-f0-9]{32}\z/i'],
         ]);
         $dnsId = trim((string) $validated['dns_id']);
         $oldState = [
@@ -410,6 +419,15 @@ class DnsController extends Controller
                     $apexDomain = $domain->getApexDomain();
                     $zoneId = $this->cloudflare->getZoneId($apexDomain);
                     $cfRecords = $this->cloudflare->listRecords($zoneId);
+
+                    if ($domain->isSubdomain()) {
+                        // The zone is the parent's; only this domain's part of it is taken over.
+                        $cfRecords = array_values(array_filter(
+                            $cfRecords,
+                            fn (object $record): bool => $this->isWithinDomain($domain, (string) ($record->name ?? '')),
+                        ));
+                    }
+
                     $this->localDns->importFromCloudflare($domain, $cfRecords);
                 } else {
                     // Create empty zone with default template
@@ -630,12 +648,50 @@ class DnsController extends Controller
             return __('The target DNS record could not be verified for this domain.');
         }
 
+        // The provider answers with full names. One that is not in this zone is
+        // not read as a name relative to it.
+        $name = strtolower(rtrim(trim($record->name), '.'));
+        $zone = strtolower(trim($apex, '.'));
+        if ($name !== $zone && ! str_ends_with($name, '.'.$zone)) {
+            return __('The target DNS record could not be verified for this domain.');
+        }
+
         return $this->recordScopeError(
             $domain,
             $apex,
             $record->name,
             isset($record->type) && is_string($record->type) ? $record->type : '',
         );
+    }
+
+    /**
+     * Whether the user is shown the records of this domain only. The zone is
+     * the parent domain's; rights on a subdomain do not cover the rest of it.
+     */
+    private function seesOwnRecordsOnly(Request $request, Domain $domain): bool
+    {
+        if (! $domain->isSubdomain()) {
+            return false;
+        }
+
+        $domain->loadMissing('parentDomain');
+        $parent = $domain->parentDomain;
+
+        return $parent === null || $request->user()->cannot('viewDns', $parent);
+    }
+
+    /** Whether a full record name is this domain's own name or below it. */
+    private function isWithinDomain(Domain $domain, string $recordName): bool
+    {
+        $name = strtolower(rtrim(trim($recordName), '.'));
+        $scope = strtolower(trim($domain->fqdn, '.'));
+
+        return $name === $scope || str_ends_with($name, '.'.$scope);
+    }
+
+    private function isCloudflareRecordId(?string $id): bool
+    {
+        return is_string($id) && preg_match('/\A[a-f0-9]{32}\z/i', $id) === 1;
     }
 
     private function dnsScopeDenied(string $message): JsonResponse

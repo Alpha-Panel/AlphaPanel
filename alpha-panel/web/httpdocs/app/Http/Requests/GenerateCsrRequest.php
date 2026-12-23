@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\ValidHostname;
 use Illuminate\Foundation\Http\FormRequest;
 
 class GenerateCsrRequest extends FormRequest
@@ -15,9 +16,12 @@ class GenerateCsrRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'common_name' => ['required', 'string', 'max:255'],
-            'san_domains' => ['nullable', 'array'],
-            'san_domains.*' => ['string', 'max:255'],
+            // The names are written into an OpenSSL configuration file. A line
+            // break in one of them would add sections of its own there, and such
+            // a section can make openssl load any module from disk.
+            'common_name' => ['required', 'string', 'max:255', new ValidHostname(allowWildcard: true)],
+            'san_domains' => ['nullable', 'array', 'max:100'],
+            'san_domains.*' => ['string', 'max:255', new ValidHostname(allowWildcard: true)],
             'organization' => ['nullable', 'string', 'max:255'],
             'organizational_unit' => ['nullable', 'string', 'max:255'],
             'country' => ['nullable', 'string', 'size:2'],

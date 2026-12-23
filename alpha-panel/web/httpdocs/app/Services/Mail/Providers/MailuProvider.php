@@ -3,6 +3,7 @@
 namespace App\Services\Mail\Providers;
 
 use App\Models\Domain;
+use App\Rules\MailLocalPart;
 use App\Services\Mail\Contracts\MailProviderInterface;
 use App\Services\Mail\DTO\Alias;
 use App\Services\Mail\DTO\DnsHints;
@@ -38,7 +39,7 @@ class MailuProvider implements MailProviderInterface
 
     public function registerDomain(Domain $domain): void
     {
-        $existing = $this->safeRequest('GET', "domain/{$domain->fqdn}");
+        $existing = $this->safeRequest('GET', 'domain/'.rawurlencode($domain->fqdn));
         if ($existing !== null) {
             Log::info('mail.mailu.domain.linked', ['fqdn' => $domain->fqdn]);
 
@@ -59,30 +60,30 @@ class MailuProvider implements MailProviderInterface
 
     public function deregisterDomain(Domain $domain): void
     {
-        $this->safeRequest('DELETE', "domain/{$domain->fqdn}");
+        $this->safeRequest('DELETE', 'domain/'.rawurlencode($domain->fqdn));
     }
 
     public function listMailboxes(Domain $domain): Collection
     {
-        $rows = $this->client()->get("domain/{$domain->fqdn}/users")->throw()->json();
+        $rows = $this->client()->get('domain/'.rawurlencode($domain->fqdn).'/users')->throw()->json();
 
         return collect($rows)->map(fn (array $row) => $this->hydrateMailbox($row));
     }
 
     public function findMailbox(Domain $domain, string $localPart): ?Mailbox
     {
-        $address = "{$localPart}@{$domain->fqdn}";
-        $row = $this->safeRequest('GET', "user/{$address}");
+        $address = $this->address($domain, $localPart);
+        $row = $this->safeRequest('GET', 'user/'.rawurlencode($address));
 
         return $row ? $this->hydrateMailbox($row) : null;
     }
 
     public function createMailbox(Domain $domain, string $localPart, string $password, array $options = []): Mailbox
     {
-        $address = "{$localPart}@{$domain->fqdn}";
-        $row = $this->safeRequest('GET', "user/{$address}");
+        $address = $this->address($domain, $localPart);
+        $row = $this->safeRequest('GET', 'user/'.rawurlencode($address));
         if ($row !== null) {
-            $this->client()->patch("user/{$address}", [
+            $this->client()->patch('user/'.rawurlencode($address), [
                 'raw_password' => $password,
             ])->throw();
 
@@ -105,7 +106,7 @@ class MailuProvider implements MailProviderInterface
 
     public function updateMailbox(Domain $domain, string $localPart, array $changes): Mailbox
     {
-        $address = "{$localPart}@{$domain->fqdn}";
+        $address = $this->address($domain, $localPart);
         $payload = array_filter([
             'displayed_name' => $changes['display_name'] ?? null,
             'quota_bytes' => $changes['quota_bytes'] ?? null,
@@ -113,7 +114,7 @@ class MailuProvider implements MailProviderInterface
         ], static fn ($v) => $v !== null);
 
         if ($payload !== []) {
-            $this->client()->patch("user/{$address}", $payload)->throw();
+            $this->client()->patch('user/'.rawurlencode($address), $payload)->throw();
         }
 
         return $this->findMailbox($domain, $localPart)
@@ -122,16 +123,16 @@ class MailuProvider implements MailProviderInterface
 
     public function setPassword(Domain $domain, string $localPart, string $newPassword): void
     {
-        $address = "{$localPart}@{$domain->fqdn}";
-        $this->client()->patch("user/{$address}", [
+        $address = $this->address($domain, $localPart);
+        $this->client()->patch('user/'.rawurlencode($address), [
             'raw_password' => $newPassword,
         ])->throw();
     }
 
     public function setForwarding(Domain $domain, string $localPart, array $forwardTo, bool $keepLocal): void
     {
-        $address = "{$localPart}@{$domain->fqdn}";
-        $this->client()->patch("user/{$address}", [
+        $address = $this->address($domain, $localPart);
+        $this->client()->patch('user/'.rawurlencode($address), [
             'forward_enabled' => $forwardTo !== [],
             'forward_destination' => $forwardTo,
             'forward_keep' => $keepLocal,
@@ -140,13 +141,13 @@ class MailuProvider implements MailProviderInterface
 
     public function deleteMailbox(Domain $domain, string $localPart): void
     {
-        $address = "{$localPart}@{$domain->fqdn}";
-        $this->safeRequest('DELETE', "user/{$address}");
+        $address = $this->address($domain, $localPart);
+        $this->safeRequest('DELETE', 'user/'.rawurlencode($address));
     }
 
     public function listAliases(Domain $domain): Collection
     {
-        $rows = $this->client()->get("alias/destination/{$domain->fqdn}")->throw()->json();
+        $rows = $this->client()->get('alias/destination/'.rawurlencode($domain->fqdn))->throw()->json();
 
         return collect($rows)->map(fn (array $row) => new Alias(
             address: $row['email'] ?? '',
@@ -157,8 +158,8 @@ class MailuProvider implements MailProviderInterface
 
     public function createAlias(Domain $domain, string $fromLocalPart, string $toAddress): Alias
     {
-        $address = "{$fromLocalPart}@{$domain->fqdn}";
-        $existing = $this->safeRequest('GET', "alias/{$address}");
+        $address = $this->address($domain, $fromLocalPart);
+        $existing = $this->safeRequest('GET', 'alias/'.rawurlencode($address));
         if ($existing === null) {
             $this->client()->post('alias', [
                 'email' => $address,
@@ -167,7 +168,7 @@ class MailuProvider implements MailProviderInterface
                 'comment' => 'managed-by-alphapanel',
             ])->throw();
         } else {
-            $this->client()->patch("alias/{$address}", [
+            $this->client()->patch('alias/'.rawurlencode($address), [
                 'destination' => [$toAddress],
             ])->throw();
         }
@@ -177,8 +178,8 @@ class MailuProvider implements MailProviderInterface
 
     public function deleteAlias(Domain $domain, string $fromLocalPart): void
     {
-        $address = "{$fromLocalPart}@{$domain->fqdn}";
-        $this->safeRequest('DELETE', "alias/{$address}");
+        $address = $this->address($domain, $fromLocalPart);
+        $this->safeRequest('DELETE', 'alias/'.rawurlencode($address));
     }
 
     public function getDnsHints(Domain $domain): DnsHints
@@ -186,7 +187,7 @@ class MailuProvider implements MailProviderInterface
         $base = (string) config('panel.base_domain');
         $mxHost = config('panel.mail.hostname') ?: 'mail.'.$base;
 
-        $domainData = $this->safeRequest('GET', "domain/{$domain->fqdn}");
+        $domainData = $this->safeRequest('GET', 'domain/'.rawurlencode($domain->fqdn));
         $dkimSelector = 'dkim';
         $dkimPublicKey = null;
 
@@ -194,8 +195,8 @@ class MailuProvider implements MailProviderInterface
             $dnsDkim = $domainData['dns_dkim'] ?? null;
             if ($dnsDkim === null) {
                 // Generate DKIM keys on first access; POST is idempotent-safe when null
-                $this->client()->post("domain/{$domain->fqdn}/dkim")->throw();
-                $refreshed = $this->safeRequest('GET', "domain/{$domain->fqdn}");
+                $this->client()->post('domain/'.rawurlencode($domain->fqdn).'/dkim')->throw();
+                $refreshed = $this->safeRequest('GET', 'domain/'.rawurlencode($domain->fqdn));
                 $dnsDkim = $refreshed['dns_dkim'] ?? null;
             }
             if ($dnsDkim !== null && preg_match('/\bp=([A-Za-z0-9+\/=]+)/', $dnsDkim, $m)) {
@@ -222,6 +223,23 @@ class MailuProvider implements MailProviderInterface
             dkimSelector: $dkimSelector,
             dkimPublicKey: $dkimPublicKey,
         );
+    }
+
+    /**
+     * The address of a mailbox or alias of this domain.
+     *
+     * The local part can come straight from a URL of the panel. The address is
+     * put into the path of the request to Mailu, where "user@other.tld#" would
+     * name a mailbox of another domain, so anything but a plain local part is
+     * treated as a mailbox that does not exist.
+     */
+    private function address(Domain $domain, string $localPart): string
+    {
+        if (! MailLocalPart::matches($localPart)) {
+            throw new MailboxNotFoundException("{$localPart}@{$domain->fqdn}");
+        }
+
+        return "{$localPart}@{$domain->fqdn}";
     }
 
     private function client(): PendingRequest

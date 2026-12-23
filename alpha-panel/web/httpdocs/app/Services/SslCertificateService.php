@@ -6,10 +6,12 @@ use App\Enums\SslCertificateType;
 use App\Exceptions\SslImportException;
 use App\Models\Domain;
 use App\Models\SslCertificate;
+use App\Rules\ValidHostname;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use InvalidArgumentException;
 use RuntimeException;
 
 class SslCertificateService
@@ -339,6 +341,14 @@ class SslCertificateService
         array $csrFields,
         array $sanDomains = [],
     ): SslCertificate {
+        // The SAN names go into an OpenSSL configuration file as they are: a
+        // line break in one of them adds sections that load arbitrary modules.
+        foreach ([$commonName, ...$sanDomains] as $name) {
+            if (! ValidHostname::matches($name, allowWildcard: true)) {
+                throw new InvalidArgumentException('A CSR can only be made for valid host names.');
+            }
+        }
+
         $tmpDir = sys_get_temp_dir().'/csr_'.uniqid();
         File::makeDirectory($tmpDir, 0700, true);
 

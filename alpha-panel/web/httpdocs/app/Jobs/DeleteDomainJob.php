@@ -332,6 +332,15 @@ class DeleteDomainJob implements ShouldQueue
             return;
         }
 
+        // Everything below a domain's directory is tenant-writable, so a component
+        // such as "subdomains" may have been swapped for a symlink into another
+        // tenant's tree. Only the canonical path is ever deleted.
+        if (realpath($basePath) !== rtrim($basePath, '/')) {
+            Log::warning("Refusing to remove web root {$basePath} for {$domain->fqdn}: a path component is a symlink.");
+
+            return;
+        }
+
         if (File::deleteDirectory($basePath)) {
             Log::info("Removed web root directory: {$basePath}");
         } else {

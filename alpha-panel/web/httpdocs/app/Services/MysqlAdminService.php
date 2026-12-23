@@ -8,6 +8,9 @@ use PDOException;
 
 class MysqlAdminService
 {
+    /** MySQL's error for "no such account" and for "the account has no such grant". */
+    private const ER_NONEXISTING_GRANT = 1141;
+
     private ?PDO $pdo = null;
 
     protected function connect(): PDO
@@ -43,7 +46,7 @@ class MysqlAdminService
      */
     protected function sanitizeIdentifier(string $identifier): string
     {
-        if (! preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,63}$/', $identifier)) {
+        if (! preg_match('/\A[A-Za-z_][A-Za-z0-9_]{0,63}\z/', $identifier)) {
             throw new \InvalidArgumentException('Invalid MySQL identifier.');
         }
 
@@ -95,9 +98,110 @@ class MysqlAdminService
         $db = $this->connect();
         $safeDb = $this->sanitizeIdentifier($dbName);
         $safeUser = $this->sanitizeIdentifier($username);
-        $db->exec("GRANT ALL PRIVILEGES ON `{$safeDb}`.* TO '{$safeUser}'@'%'");
+        $db->exec('GRANT ALL PRIVILEGES ON `'.$this->exactName($safeDb)."`.* TO '{$safeUser}'@'%'");
         $db->exec('FLUSH PRIVILEGES');
         Log::info("Granted privileges on {$safeDb} to {$safeUser}");
+    }
+
+    /**
+     * Whether the account holds the grant the way older versions of the panel
+     * made it: on the bare database name, in which MySQL reads "_" as a wildcard.
+     *
+     * @throws PDOException
+     */
+    public function hasWildcardGrant(string $dbName, string $username): bool
+    {
+        $safeDb = $this->sanitizeIdentifier($dbName);
+        $safeUser = $this->sanitizeIdentifier($username);
+
+        // No "_" in the name, or no room to escape one: nothing narrower exists.
+        if ($this->exactName($safeDb) === $safeDb) {
+            return false;
+        }
+
+        try {
+            $stmt = $this->connect()->prepare("SHOW GRANTS FOR ?@'%'");
+            $stmt->execute([$safeUser]);
+            $grants = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        } catch (PDOException $e) {
+            if (($e->errorInfo[1] ?? null) === self::ER_NONEXISTING_GRANT) {
+                return false; // no such account
+            }
+
+            throw $e;
+        }
+
+        foreach ($grants as $grant) {
+            if (str_starts_with((string) $grant, "GRANT ALL PRIVILEGES ON `{$safeDb}`.* TO ")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Replace such a grant by one for exactly this database. The new grant is
+     * made first, so the account can use its database throughout.
+     *
+     * @throws PDOException
+     */
+    public function narrowGrant(string $dbName, string $username): void
+    {
+        $db = $this->connect();
+        $safeDb = $this->sanitizeIdentifier($dbName);
+        $safeUser = $this->sanitizeIdentifier($username);
+        $exact = $this->exactName($safeDb);
+
+        // Nothing narrower can be written: taking the old grant away would
+        // take the only one.
+        if ($exact === $safeDb) {
+            return;
+        }
+
+        $db->exec("GRANT ALL PRIVILEGES ON `{$exact}`.* TO '{$safeUser}'@'%'");
+        $db->exec("REVOKE ALL PRIVILEGES ON `{$safeDb}`.* FROM '{$safeUser}'@'%'");
+        Log::info("Narrowed the grant of {$safeUser} to database {$safeDb}");
+    }
+
+    /**
+     * Whether a grant can name this database and no other. Escaping takes one
+     * more character for every "_", and MySQL takes 64 at most (longer is
+     * refused with error 1059).
+     */
+    public static function canBeGrantedExactly(string $dbName): bool
+    {
+        return strlen($dbName) + substr_count($dbName, '_') <= 64;
+    }
+
+    /**
+     * A database name the way GRANT ... ON `name`.* has to be given it.
+     *
+     * At database level MySQL reads "_" in the name as "any one character":
+     * a grant on `shop_1` also covers `shopA1`, and one on a name made of
+     * underscores covers every database of that length, `mysql` included.
+     * Escaped, the name stands for itself.
+     *
+     * A name that is too long to be escaped completely (canBeGrantedExactly)
+     * is escaped from the left as far as 64 characters go, so that a database
+     * made before names were checked keeps working; what stays a pattern then
+     * only fits names of the same length that agree in every other character.
+     */
+    private function exactName(string $safeDb): string
+    {
+        $room = 64 - strlen($safeDb);
+        $name = '';
+
+        foreach (str_split($safeDb) as $character) {
+            if ($character === '_' && $room > 0) {
+                $name .= '\\_';
+                $room--;
+            } else {
+                $name .= $character;
+            }
+        }
+
+        return $name;
     }
 
     /**

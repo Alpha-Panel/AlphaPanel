@@ -26,13 +26,16 @@ class TerminalProxyServer
 
     /**
      * Run the proxy server on the given TCP port. Blocks until the event loop stops.
+     *
+     * It listens on the loopback address: the panel's own web server is the
+     * only client, and every other container on the network is not one.
      */
-    public function run(int $port): int
+    public function run(int $port, string $host = '127.0.0.1'): int
     {
         $loop = Loop::get();
-        $server = new SocketServer("0.0.0.0:{$port}", [], $loop);
+        $server = new SocketServer("{$host}:{$port}", [], $loop);
 
-        $this->logInfo("Terminal WebSocket proxy listening on 0.0.0.0:{$port}");
+        $this->logInfo("Terminal WebSocket proxy listening on {$host}:{$port}");
         Log::info("[TerminalServe] Listening on port {$port}");
 
         $server->on('connection', function (ConnectionInterface $conn) use ($loop): void {

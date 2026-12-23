@@ -76,7 +76,7 @@ php artisan panel:render {fqdn}      # Render config for a specific domain
 
 ### Network
 
-All services share the `vhost_network` bridge. The Docker socket is exposed only via `docker-socket-proxy` (restricted API) to avoid direct socket access.
+All services share the `vhost_network` bridge. The services that manage containers (`alpha_panel_web`, `jenkins`, `n8n`, `portainer`) reach Docker through `docker-socket-proxy` (restricted API). The proxy has no TCP listener: it serves the API on a Unix socket in the `docker_api` volume, and only those services mount it. Never mount that volume into a service that runs hosted code (`frankenphp`, `php-code-server`).
 
 ### Adding a New Domain
 

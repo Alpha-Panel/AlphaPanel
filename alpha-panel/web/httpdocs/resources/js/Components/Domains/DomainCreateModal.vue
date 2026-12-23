@@ -21,11 +21,16 @@
 
             <form class="min-h-0 flex-1 overflow-y-auto p-5" @submit.prevent="submit">
                 <div class="space-y-4">
+                    <!-- The parent comes with the page and has no field of its own to show an error at. -->
+                    <p v-if="form.errors.parent_domain_id || requestError" class="text-xs text-err">
+                        {{ form.errors.parent_domain_id || requestError }}
+                    </p>
+
                     <FormField :label="t('Domain Mode')" required>
                         <select v-model="form.mode" class="form-input">
-                            <option value="main">{{ t('Main Domain') }}</option>
+                            <option v-if="canCreateDomains" value="main">{{ t('Main Domain') }}</option>
                             <option value="subdomain">{{ t('Subdomain') }}</option>
-                            <option value="addon">{{ t('Addon Domain') }}</option>
+                            <option v-if="canCreateDomains" value="addon">{{ t('Addon Domain') }}</option>
                             <option v-if="parentDomainId !== null" value="wildcard_subdomain">{{ t('Wildcard Subdomain') }}</option>
                             <option
                                 v-if="isAdmin"
@@ -241,7 +246,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import axios from 'axios';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import FormField from '@/Components/UI/FormField.vue';
@@ -280,7 +285,8 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { isAdmin } = useCan();
+const { isAdmin, can } = useCan();
+const canCreateDomains = computed(() => can('panel.domains.create'));
 
 const deriveInitialMode = (): string => {
     if (props.parentDomainId !== null && props.parentDomainId !== undefined) {
@@ -289,6 +295,8 @@ const deriveInitialMode = (): string => {
 
     return 'main';
 };
+
+const requestError = ref('');
 
 const form = useForm({
     fqdn: '',
@@ -432,6 +440,7 @@ const resetFormState = (): void => {
 
     form.reset();
     form.clearErrors();
+    requestError.value = '';
 };
 
 watch(() => props.parentDomainId, (parentDomainId) => {
@@ -542,6 +551,7 @@ const submit = (): void => {
     }
 
     form.clearErrors();
+    requestError.value = '';
     form.processing = true;
 
     axios.post(route('domains.store'), form.data(), {
@@ -561,6 +571,9 @@ const submit = (): void => {
     }).catch((error: any) => {
         const errors = error?.response?.data?.errors;
         if (!errors || typeof errors !== 'object') {
+            // Refused or failed without naming a field (403, 419, 500, no connection).
+            requestError.value = String(error?.response?.data?.message || t('An unexpected error occurred.'));
+
             return;
         }
 

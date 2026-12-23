@@ -2,3 +2,5 @@
 # AlphaPanel-Docker — .gitattributes
 # =============================================================================
 
+# Applied with `git apply` while the image is built: a CRLF copy does not apply.
+ftp/*.patch text eol=lf

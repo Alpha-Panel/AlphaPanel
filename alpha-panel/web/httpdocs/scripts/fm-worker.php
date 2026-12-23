@@ -102,6 +102,12 @@ function resolvePath(string $root, string $realRoot, string $relative, bool $all
         fail("Path not found: {$relative}");
     }
 
+    // A link that points at nothing does not resolve either, and writing to it
+    // would create the file it names, wherever that is.
+    if (is_link($full)) {
+        fail("Path is a link: {$relative}");
+    }
+
     $parentReal = realpathNorm(dirname($full));
     if ($parentReal === false || ! ($parentReal === $realRoot || str_starts_with($parentReal, $realRoot.'/'))) {
         fail("Parent path not accessible: {$relative}");
@@ -178,9 +184,141 @@ function deleteRecursive(string $fullPath): void
     }
 }
 
+/**
+ * Like resolvePath(), for an entry that is itself removed or renamed: a link
+ * is the link, not what it points to. Deleting public/storage must not empty
+ * the directory behind it, and a link that points at nothing or out of the
+ * site can still be removed.
+ */
+function resolveEntry(string $root, string $realRoot, string $relative): string
+{
+    $relative = normalizeRelative($relative);
+
+    if ($relative !== '') {
+        $parent = dirname($relative);
+        $parentFull = resolvePath($root, $realRoot, $parent === '.' ? '' : $parent, allowMissing: false);
+        $full = $parentFull.'/'.basename($relative);
+
+        if (is_link($full)) {
+            return $full;
+        }
+    }
+
+    return resolvePath($root, $realRoot, $relative, allowMissing: false);
+}
+
+/**
+ * Creates $relative and the missing directories above it one level at a time,
+ * so that each of them is checked against the root like any other path.
+ * Returns the directory's real path.
+ */
+function ensureDirectories(string $root, string $realRoot, string $relative): string
+{
+    $walk = '';
+    $full = $realRoot;
+
+    foreach (array_filter(explode('/', normalizeRelative($relative)), static fn (string $part): bool => $part !== '') as $part) {
+        $walk = $walk === '' ? $part : $walk.'/'.$part;
+        $full = resolvePath($root, $realRoot, $walk);
+
+        if (! is_dir($full) && ! @mkdir($full, 0755) && ! is_dir($full)) {
+            fail("Failed to create directory: {$walk}");
+        }
+    }
+
+    return $full;
+}
+
+/** Whether the archive entry is a symbolic link, the way addPathToZip() stores one. */
+function isLinkEntry(ZipArchive $zip, int $index): bool
+{
+    $system = 0;
+    $attributes = 0;
+
+    return $zip->getExternalAttributesIndex($index, $system, $attributes)
+        && $system === ZipArchive::OPSYS_UNIX
+        && (($attributes >> 16) & 0170000) === 0120000;
+}
+
+/**
+ * Where a link at $linkFull with the given target would point, without asking
+ * the filesystem: "." and ".." are taken at face value.
+ */
+function linkDestination(string $linkFull, string $target): string
+{
+    $path = str_starts_with($target, '/') ? $target : dirname($linkFull).'/'.$target;
+    $out = [];
+
+    foreach (explode('/', $path) as $part) {
+        if ($part === '' || $part === '.') {
+            continue;
+        }
+        if ($part === '..') {
+            array_pop($out);
+
+            continue;
+        }
+        $out[] = $part;
+    }
+
+    return '/'.implode('/', $out);
+}
+
+/**
+ * Puts a link from an archive back, but only one that stays inside the site's
+ * directory. Returns false when the link was left out.
+ */
+function restoreLink(string $root, string $realRoot, string $relative, string $target): bool
+{
+    $relative = normalizeRelative($relative);
+    if ($relative === '' || $target === '' || strlen($target) > 4096 || str_contains($target, "\0")) {
+        return false;
+    }
+
+    $parentRelative = dirname($relative);
+    $parentFull = resolvePath($root, $realRoot, $parentRelative === '.' ? '' : $parentRelative, allowMissing: false);
+    $linkFull = $parentFull.'/'.basename($relative);
+
+    $destination = linkDestination($linkFull, $target);
+    if (! ($destination === $realRoot || str_starts_with($destination, $realRoot.'/'))) {
+        return false;
+    }
+
+    if (is_link($linkFull) || is_file($linkFull)) {
+        @unlink($linkFull);
+    } elseif (file_exists($linkFull)) {
+        return false;
+    }
+
+    if (! @symlink($target, $linkFull)) {
+        return false;
+    }
+
+    // Lexically inside, but an existing link on the way may still lead out.
+    $real = realpathNorm($linkFull);
+    if ($real !== false && ! ($real === $realRoot || str_starts_with($real, $realRoot.'/'))) {
+        @unlink($linkFull);
+
+        return false;
+    }
+
+    return true;
+}
+
 function addPathToZip(ZipArchive $zip, string $fullPath, string $entryPath): void
 {
-    if (is_dir($fullPath) && ! is_link($fullPath)) {
+    // A link goes into the archive as a link. Followed, it would put the file
+    // it points to into the archive, from wherever on this machine that file is.
+    if (is_link($fullPath)) {
+        $target = @readlink($fullPath);
+        if ($target !== false && $zip->addFromString($entryPath, $target)) {
+            $zip->setExternalAttributesName($entryPath, ZipArchive::OPSYS_UNIX, 0120777 << 16);
+        }
+
+        return;
+    }
+
+    if (is_dir($fullPath)) {
         $zip->addEmptyDir($entryPath);
         $entries = @scandir($fullPath) ?: [];
         foreach ($entries as $e) {
@@ -193,7 +331,10 @@ function addPathToZip(ZipArchive $zip, string $fullPath, string $entryPath): voi
         return;
     }
 
-    $zip->addFile($fullPath, $entryPath);
+    // Regular files only: a pipe or a socket would be read without end.
+    if (is_file($fullPath)) {
+        $zip->addFile($fullPath, $entryPath);
+    }
 }
 
 $args = parseArgs($argv);
@@ -310,14 +451,7 @@ switch ($action) {
         exit(0);
 
     case 'mkdir':
-        $path = $args['path'] ?? '';
-        $full = resolvePath($root, $realRoot, $path);
-        if (is_dir($full)) {
-            exit(0);
-        }
-        if (! @mkdir($full, 0755, true) && ! is_dir($full)) {
-            fail("Failed to mkdir: {$path}");
-        }
+        ensureDirectories($root, $realRoot, (string) ($args['path'] ?? ''));
         exit(0);
 
     case 'delete':
@@ -330,15 +464,14 @@ switch ($action) {
             if (! is_string($p)) {
                 continue;
             }
-            $full = resolvePath($root, $realRoot, $p, allowMissing: false);
-            deleteRecursive($full);
+            deleteRecursive(resolveEntry($root, $realRoot, $p));
         }
         exit(0);
 
     case 'rename':
         $from = $args['from'] ?? '';
         $to = $args['to'] ?? '';
-        $fromFull = resolvePath($root, $realRoot, $from, allowMissing: false);
+        $fromFull = resolveEntry($root, $realRoot, (string) $from);
         $toFull = resolvePath($root, $realRoot, $to);
         if (! @rename($fromFull, $toFull)) {
             fail("Failed to rename: {$from} → {$to}");
@@ -379,7 +512,9 @@ switch ($action) {
             $itemFull = resolvePath($root, $realRoot, $p, allowMissing: false);
             addPathToZip($zip, $itemFull, basename($itemFull));
         }
-        $zip->close();
+        if (! $zip->close()) {
+            fail("Failed to write zip: {$zipPath}");
+        }
         exit(0);
 
     case 'decompress':
@@ -387,15 +522,14 @@ switch ($action) {
         $destDir = normalizeRelative($args['dest'] ?? '');
         $zipFull = resolvePath($root, $realRoot, $zipPath, allowMissing: false);
 
-        $destFull = $destDir === '' ? $realRoot : resolvePath($root, $realRoot, $destDir);
-        if (! is_dir($destFull) && ! @mkdir($destFull, 0755, true) && ! is_dir($destFull)) {
-            fail("Failed to create destination: {$destDir}");
-        }
+        ensureDirectories($root, $realRoot, $destDir);
 
         $zip = new ZipArchive;
         if ($zip->open($zipFull) !== true) {
             fail("Failed to open zip: {$zipPath}");
         }
+
+        $linksLeftOut = [];
 
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entryName = $zip->getNameIndex($i);
@@ -403,20 +537,29 @@ switch ($action) {
                 continue;
             }
             $targetRel = ($destDir === '' ? '' : $destDir.'/').$entryName;
-            $targetFull = resolvePath($root, $realRoot, $targetRel);
 
             if (str_ends_with($entryName, '/')) {
-                if (! is_dir($targetFull) && ! @mkdir($targetFull, 0755, true) && ! is_dir($targetFull)) {
-                    fail("Failed to mkdir during extract: {$entryName}");
+                ensureDirectories($root, $realRoot, $targetRel);
+
+                continue;
+            }
+
+            // Archives do not have to list the directories their files are in.
+            $parentRel = dirname(normalizeRelative($targetRel));
+            ensureDirectories($root, $realRoot, $parentRel === '.' ? '' : $parentRel);
+
+            // A link comes back as a link (public/storage, node_modules/.bin, ...)
+            // when it points inside the site's directory, and is left out otherwise.
+            if (isLinkEntry($zip, $i)) {
+                $linkTarget = $zip->getFromIndex($i);
+                if ($linkTarget === false || ! restoreLink($root, $realRoot, $targetRel, $linkTarget)) {
+                    $linksLeftOut[] = $entryName;
                 }
 
                 continue;
             }
 
-            $parent = dirname($targetFull);
-            if (! is_dir($parent)) {
-                @mkdir($parent, 0755, true);
-            }
+            $targetFull = resolvePath($root, $realRoot, $targetRel);
 
             $contents = $zip->getFromIndex($i);
             if ($contents === false) {
@@ -427,6 +570,21 @@ switch ($action) {
             }
         }
         $zip->close();
+
+        // One short line, whatever the archive holds: the caller reads this
+        // pipe only after the other one is closed.
+        if ($linksLeftOut !== []) {
+            $names = array_map(
+                static fn (string $name): string => substr((string) preg_replace('/[^\x20-\x7E]/', '?', $name), 0, 120),
+                array_slice($linksLeftOut, 0, 5),
+            );
+            fwrite(STDERR, sprintf(
+                '%d link(s) pointing outside the site were left out: %s%s',
+                count($linksLeftOut),
+                implode(', ', $names),
+                count($linksLeftOut) > 5 ? ', ...' : '',
+            ));
+        }
         exit(0);
 
     case 'move-uploaded':

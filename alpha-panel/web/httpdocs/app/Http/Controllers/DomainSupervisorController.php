@@ -17,6 +17,7 @@ use App\Services\ReverbPortAllocator;
 use App\Services\SiteEnvService;
 use App\Services\SsrPortAllocator;
 use App\Services\SupervisorConfigService;
+use App\Support\TenantExec;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -93,13 +94,17 @@ class DomainSupervisorController extends Controller
             'type' => ['required', 'string', Rule::in(array_column(SupervisorType::cases(), 'value'))],
             'enabled' => ['required', 'boolean'],
             'num_procs' => ['sometimes', 'integer', 'min:1', 'max:10'],
-            'queue_names' => ['sometimes', 'nullable', 'string', 'max:500', 'regex:/^[a-zA-Z0-9_,\-]*$/'],
+            'queue_names' => ['sometimes', 'nullable', 'string', 'max:500', 'regex:/\A[a-zA-Z0-9_,\-]*\z/'],
         ]);
 
         $type = SupervisorType::from($validated['type']);
 
         // Verify Laravel and required packages are installed before enabling
         if ($validated['enabled']) {
+            // A supervisor program runs the site's own code: as the tenant account,
+            // or as root only when a panel admin asks for it.
+            TenantExec::userFor($domain, $request->user());
+
             if (! $packageDetector->isLaravel($domain)) {
                 return response()->json([
                     'status' => 'error',
@@ -277,11 +282,14 @@ class DomainSupervisorController extends Controller
             ? 'php-code-server'
             : 'frankenphp';
 
+        $execUser = TenantExec::userFor($domain, $request->user());
+
         try {
             $result = $portainer->execInContainer(
                 $container,
                 ['sh', '-lc', $this->buildAppCommandScript($domain, 'php artisan optimize:clear && php artisan optimize')],
                 300,
+                $execUser,
             );
 
             if (! $result->isSuccessful()) {
@@ -344,7 +352,7 @@ class DomainSupervisorController extends Controller
             ? 'php-code-server'
             : 'frankenphp';
 
-        $execUser = $domain->ftpUser?->username;
+        $execUser = TenantExec::userFor($domain, $request->user());
 
         try {
             $result = $portainer->execInContainer(
@@ -400,7 +408,8 @@ class DomainSupervisorController extends Controller
 
     private function buildAppCommandScript(Domain $domain, string $command): string
     {
-        $appDir = escapeshellarg('/var/www/vhosts/'.$domain->getApexDomain().'/httpdocs');
+        // The domain's own tree: a subdomain has its own httpdocs under the parent.
+        $appDir = escapeshellarg($domain->getBasePath().'/httpdocs');
 
         return <<<SH
 export COLUMNS=220

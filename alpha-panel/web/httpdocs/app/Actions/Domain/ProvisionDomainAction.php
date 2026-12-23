@@ -14,6 +14,7 @@ use App\Services\Mail\MailDnsService;
 use App\Services\Mail\MailProviderResolver;
 use App\Services\ServerNetworkInfoService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -52,7 +53,8 @@ class ProvisionDomainAction
         $context = $this->buildContext($validated, $owner);
         $data = $this->normalizeData($validated, $owner, $request, $context);
 
-        $this->ensureCloudflareBootstrap($data, $context);
+        $this->ensureZoneIsNotTakenOver($data, $context, $owner);
+        $this->ensureCloudflareBootstrap($data, $context, $owner);
 
         $ftpUsername = $data['ftp_username'] ?? null;
         $ftpPassword = $data['ftp_password'] ?? null;
@@ -66,6 +68,7 @@ class ProvisionDomainAction
         );
 
         $domain = $this->createRecord($data);
+        Cache::forget($this->zoneMadeForKey((string) $domain->fqdn));
 
         $this->registerLocalDns($domain, $context);
         $this->applyMailHosting($domain);
@@ -147,8 +150,9 @@ class ProvisionDomainAction
             $parentDomain = Domain::query()
                 ->select(['id', 'fqdn', 'owner_user_id', 'dns_provider', 'root_path', 'type'])
                 ->findOrFail($context['parentDomainId']);
-            // Authorization mirrors the controller's $this->authorize('view', $parentDomain).
-            Gate::forUser($owner)->authorize('view', $parentDomain);
+            // The new domain takes its owner, directory and certificate from the
+            // parent, so it needs the right to change the parent, not just to see it.
+            Gate::forUser($owner)->authorize('update', $parentDomain);
 
             $data['owner_user_id'] = $parentDomain->owner_user_id;
 
@@ -209,13 +213,58 @@ class ProvisionDomainAction
     }
 
     /**
+     * The panel reaches every zone of the Cloudflare account by its name, so a
+     * zone that is already there may belong to anyone. Only an administrator
+     * attaches a domain to one; everyone else gets a zone made for the domain.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $context
+     */
+    private function ensureZoneIsNotTakenOver(array $data, array $context, User $actor): void
+    {
+        if ($actor->isAdmin() || $context['parentDomainId'] !== 0 || ! $context['isCloudflare']) {
+            return;
+        }
+
+        $adminOnly = __('Only an administrator can attach a domain to an existing Cloudflare zone.');
+
+        if ($context['cloudflareMode'] !== 'add') {
+            throw new ProvisionDomainValidationException('cloudflare_mode', $adminOnly);
+        }
+
+        try {
+            $exists = $this->cloudflareDnsService->zoneExists((string) $data['fqdn']);
+        } catch (\Throwable $exception) {
+            throw new ProvisionDomainValidationException(
+                'cloudflare_mode',
+                __('Cloudflare zone could not be added: :message', ['message' => $exception->getMessage()]),
+            );
+        }
+
+        // The zone may be there because this user's last attempt got as far as
+        // making it and then failed, at the DNS records for example. That zone
+        // was made for them, and trying again is not taking one over.
+        if ($exists && Cache::get($this->zoneMadeForKey((string) $data['fqdn'])) !== $actor->getKey()) {
+            throw new ProvisionDomainValidationException('cloudflare_mode', $adminOnly);
+        }
+    }
+
+    /**
+     * Where it is noted, for an hour, which user a zone was just made for.
+     */
+    private function zoneMadeForKey(string $fqdn): string
+    {
+        return 'cloudflare-zone-made-for:'.sha1(strtolower($fqdn));
+    }
+
+    /**
      * Validate the DNS target IP and create the Cloudflare zone + bootstrap
      * records when the request asks for apex-level Cloudflare setup.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $context
      */
-    private function ensureCloudflareBootstrap(array $data, array $context): void
+    private function ensureCloudflareBootstrap(array $data, array $context, User $actor): void
     {
         if ($context['shouldCreateApexDnsRecords'] && ($context['dnsTargetIp'] === null || $context['dnsTargetScope'] === null)) {
             throw new ProvisionDomainValidationException(
@@ -235,6 +284,12 @@ class ProvisionDomainAction
                 'cloudflare_mode',
                 __('Cloudflare zone could not be added: :message', ['message' => $exception->getMessage()]),
             );
+        }
+
+        // ensureZoneIsNotTakenOver() let this user through: the zone was not
+        // there, or was made for them before. Noted until the domain exists.
+        if (! $actor->isAdmin()) {
+            Cache::put($this->zoneMadeForKey((string) $data['fqdn']), $actor->getKey(), now()->addHour());
         }
 
         if (! $context['shouldCreateApexDnsRecords']) {

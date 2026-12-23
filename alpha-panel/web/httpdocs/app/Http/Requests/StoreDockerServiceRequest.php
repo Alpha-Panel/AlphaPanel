@@ -18,11 +18,11 @@ class StoreDockerServiceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9][a-z0-9\-]*$/', 'unique:docker_services'],
+            'name' => ['required', 'string', 'max:100', 'regex:/\A[a-z0-9][a-z0-9\-]*\z/', 'unique:docker_services'],
             'display_name' => ['nullable', 'string', 'max:255'],
-            'image' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]([a-z0-9._\/-]*)(:[a-zA-Z0-9._-]+)?$/'],
-            'tag' => ['required', 'string', 'max:128', 'regex:/^[a-zA-Z0-9._-]+$/'],
-            'hostname' => ['nullable', 'string', 'max:255', 'regex:/^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/'],
+            'image' => ['required', 'string', 'max:255', 'regex:/\A[a-z0-9]([a-z0-9._\/-]*)(:[a-zA-Z0-9._-]+)?\z/'],
+            'tag' => ['required', 'string', 'max:128', 'regex:/\A[a-zA-Z0-9._-]+\z/'],
+            'hostname' => ['nullable', 'string', 'max:255', 'regex:/\A[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?\z/'],
             'restart_policy' => ['required', 'string', Rule::in(['no', 'always', 'unless-stopped', 'on-failure'])],
             'environment_variables' => ['nullable', 'array'],
             'environment_variables.*' => ['string'],

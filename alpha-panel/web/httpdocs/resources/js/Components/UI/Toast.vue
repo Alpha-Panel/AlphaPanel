@@ -1,24 +1,27 @@
 <template>
-    <div class="fixed top-4 right-4 z-[9999999] flex max-w-[calc(100vw-2rem)] flex-col gap-2">
-        <TransitionGroup name="toast">
-            <div
-                v-for="toast in toasts"
-                :key="toast.id"
-                :class="[
-                    'flex max-w-[min(92vw,540px)] items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium opacity-100 shadow-theme-lg ring-1 ring-black/5 dark:ring-white/10',
-                    typeClasses[toast.type],
-                ]"
-            >
-                <span class="max-w-105 wrap-break-word leading-5">{{ toast.message }}</span>
-                <button
-                    @click="removeToast(toast.id)"
-                    class="ml-2 opacity-80 hover:opacity-100"
+    <!-- Teleported: always rendered, and a fixed box inside the page content would switch off its color-blind filter (app.css). -->
+    <Teleport to="body">
+        <div class="fixed top-4 right-4 z-[9999999] flex max-w-[calc(100vw-2rem)] flex-col gap-2">
+            <TransitionGroup name="toast">
+                <div
+                    v-for="toast in toasts"
+                    :key="toast.id"
+                    :class="[
+                        'flex max-w-[min(92vw,540px)] items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium opacity-100 shadow-theme-lg ring-1 ring-black/5 dark:ring-white/10',
+                        typeClasses[toast.type],
+                    ]"
                 >
-                    &times;
-                </button>
-            </div>
-        </TransitionGroup>
-    </div>
+                    <span class="max-w-105 wrap-break-word leading-5">{{ toast.message }}</span>
+                    <button
+                        @click="removeToast(toast.id)"
+                        class="ml-2 opacity-80 hover:opacity-100"
+                    >
+                        &times;
+                    </button>
+                </div>
+            </TransitionGroup>
+        </div>
+    </Teleport>
 </template>
 
 <script setup lang="ts">

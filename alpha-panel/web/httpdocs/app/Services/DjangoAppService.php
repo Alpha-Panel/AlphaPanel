@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Domain;
 use App\Models\DomainDjangoApp;
+use App\Rules\SupervisorEnvValue;
+use App\Support\SystemAccount;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 
@@ -151,6 +153,40 @@ PY;
         $this->reloadSupervisord();
     }
 
+    /**
+     * Rewrite the program definition after the tenant account was renamed.
+     *
+     * The account does not exist under its new name until the container has
+     * restarted, so nothing can be asked of the venv here: what the last probe
+     * found (autostart, the ASGI worker class) is taken from the current file.
+     * With the old name left in it, supervisord, the main process of the
+     * container, would not start at all.
+     */
+    public function rewriteForRenamedAccount(DomainDjangoApp $app): void
+    {
+        $app->loadMissing('domain.ftpUser');
+
+        $path = $this->confPath($app);
+
+        foreach ([$path, $path.'.disabled'] as $current) {
+            if (! File::exists($current)) {
+                continue;
+            }
+
+            $text = (string) File::get($current);
+            $ready = preg_match('/^\s*autostart=false\s*$/m', $text) !== 1;
+            $worker = preg_match("/'--worker-class' '([A-Za-z0-9_.]+)'/", $text, $match) === 1 ? $match[1] : 'uvicorn_worker.UvicornWorker';
+
+            File::put($path, $this->buildConf($app, $ready, $worker)."\n");
+            @chmod($path, 0600);
+            File::delete($path.'.disabled');
+
+            Log::info("Django supervisor conf rewritten for the renamed account: {$path}");
+
+            return;
+        }
+    }
+
     /** Re-generate conf for an existing app and drop leftovers of older layouts (socket path moves). */
     public function resync(DomainDjangoApp $app): void
     {
@@ -281,6 +317,10 @@ PY;
             throw new \RuntimeException('Domain has no FTP user; Django needs one for process isolation.');
         }
 
+        if (SystemAccount::isPrivilegedOrAmbiguous($username)) {
+            throw new \RuntimeException('The FTP username of this domain is a system account name; Django needs a tenant account.');
+        }
+
         $socket = $app->socketPath();
         $project = $app->projectPath();
         $venv = $app->venvPath();
@@ -314,12 +354,23 @@ PY;
         $command = implode(' ', array_map('escapeshellarg', $args));
         $autostart = $venvReady ? 'true' : 'false';
 
-        $env = ['HOME' => $home, 'USER' => $username, 'LOGNAME' => $username] + $app->runtimeEnv();
-        $environment = implode(',', array_map(
-            fn (string $k, string $v) => $k.'="'.$this->supervisorEscape($v).'"',
-            array_keys($env),
-            array_values($env),
-        ));
+        $pairs = [];
+
+        foreach (['HOME' => $home, 'USER' => $username, 'LOGNAME' => $username] + $app->runtimeEnv() as $name => $value) {
+            $quoted = SupervisorEnvValue::quote($value);
+
+            // Only a value saved before such values were refused. Left out, the
+            // app misses one variable; written, no program of any site would load.
+            if ($quoted === null) {
+                Log::warning("Django environment variable {$name} of {$domain->fqdn} cannot be written to supervisord and was left out.");
+
+                continue;
+            }
+
+            $pairs[] = $name.'='.$quoted;
+        }
+
+        $environment = implode(',', $pairs);
 
         return <<<CONF
         [program:{$app->programName()}]
@@ -339,12 +390,6 @@ PY;
         stdout_logfile_maxbytes=20MB
         stdout_logfile_backups=3
         CONF;
-    }
-
-    /** supervisord expands %(...)s in values and ends a quoted value at a bare quote. */
-    private function supervisorEscape(string $value): string
-    {
-        return str_replace(['%', '"'], ['%%', '\\"'], $value);
     }
 
     /** Variables exported in front of every management script (always escapeshellarg'd). */
@@ -632,6 +677,10 @@ PY;
 
         File::put($path, $conf."\n");
         @chmod($path, 0600);
+        // Written again, so no longer set aside by the container's entrypoint.
+        if (File::exists($path.'.disabled')) {
+            File::delete($path.'.disabled');
+        }
 
         $legacy = $this->legacyGunicornConfPath($app);
         if (File::exists($legacy)) {
@@ -648,6 +697,10 @@ PY;
         if (File::exists($path)) {
             File::delete($path);
             Log::info("Django supervisor conf removed: {$path}");
+        }
+
+        if (File::exists($path.'.disabled')) {
+            File::delete($path.'.disabled');
         }
 
         $legacy = $this->legacyGunicornConfPath($app);

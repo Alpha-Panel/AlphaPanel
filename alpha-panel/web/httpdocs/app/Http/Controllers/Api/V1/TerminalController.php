@@ -75,13 +75,31 @@ class TerminalController extends ApiController
             return response()->json(['message' => __('No FTP user found for this domain.')], 422);
         }
 
-        $containerName = 'frankenphp';
+        // The container where site owners work, as in the panel's own terminal.
+        // Not the public web server: a shell there is next to its configuration,
+        // its admin endpoint and the credentials in its environment.
+        $containerName = (string) config('panel.php_code_server_container', 'php-code-server');
         $container = $portainer->findContainerByName($containerName);
         $containerId = $container['Id'];
         $sessionId = Str::uuid()->toString();
         $displayName = "{$domain->fqdn} ({$ftpUser->username})";
 
-        $exec = $portainer->createInteractiveExec($containerId, ['/bin/bash'], $ftpUser->username, $ftpUser->homedir);
+        $histFile = rtrim($ftpUser->homedir, '/').'/.bash_history';
+
+        $exec = $portainer->createInteractiveExec(
+            $containerId,
+            ['/bin/bash'],
+            $ftpUser->username,
+            $ftpUser->homedir,
+            [
+                "HISTFILE={$histFile}",
+                'HISTSIZE=10000',
+                'HISTFILESIZE=20000',
+                'HISTCONTROL=ignoredups',
+                'PROMPT_COMMAND=history -a; history -n',
+                'TERM=xterm-256color',
+            ],
+        );
         $execId = $exec['Id'];
         $wsToken = Str::random(40);
 

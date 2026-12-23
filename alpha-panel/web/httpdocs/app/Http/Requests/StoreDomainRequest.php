@@ -6,12 +6,15 @@ use App\Enums\DomainMode;
 use App\Enums\DomainType;
 use App\Enums\MailHosting;
 use App\Models\Domain;
+use App\Rules\FtpUsername;
+use App\Rules\ManageableDomain;
 use App\Rules\NoExistingCatchall;
 use App\Rules\NotReservedDomain;
 use App\Rules\RequiresAdmin;
 use App\Rules\ValidDomainRootPath;
 use App\Rules\ValidHostname;
 use App\Services\Mail\MailSettingsService;
+use App\Support\DomainHostnames;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -21,7 +24,10 @@ class StoreDomainRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        // A name below a domain the user manages takes no further right; the
+        // parent itself is checked by its own rule. Every other mode adds a
+        // domain of its own to the server.
+        return $this->isSubdomainMode() || (bool) $this->user()?->can('create', Domain::class);
     }
 
     /** @return array<string, mixed> */
@@ -72,11 +78,14 @@ class StoreDomainRequest extends FormRequest
                     DomainMode::WildcardSubdomain->value,
                 ], true)),
                 'nullable',
-                'exists:domains,id',
+                'integer',
+                new ManageableDomain($this->user()),
             ],
+            // A linked domain lends its web root to this one.
             'linked_domain_id' => [
                 'nullable',
-                'exists:domains,id',
+                'integer',
+                new ManageableDomain($this->user()),
             ],
             'type' => ['required', new Enum(DomainType::class)],
             'root_path' => [
@@ -136,7 +145,7 @@ class StoreDomainRequest extends FormRequest
                 'nullable',
                 'string',
                 'max:32',
-                'alpha_dash',
+                new FtpUsername,
                 'unique:ftp_users,username',
                 Rule::requiredIf(fn () => $this->isApacheParentDomain()),
             ],
@@ -169,34 +178,80 @@ class StoreDomainRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
-            if ($this->input('mode') !== DomainMode::WildcardSubdomain->value) {
-                return;
-            }
+            $this->checkNameBelowParent($validator);
 
-            $fqdn = $this->input('fqdn', '');
-            $parentId = $this->input('parent_domain_id');
-
-            if (! $parentId) {
-                return;
-            }
-
-            $parent = Domain::find($parentId);
-            if (! $parent) {
-                return;
-            }
-
-            // *.example.com must have apex = example.com (the parent's fqdn)
-            $dotPos = strpos($fqdn, '.');
-            if ($dotPos === false) {
-                $validator->errors()->add('fqdn', __('Wildcard subdomain must match the apex of the selected parent.'));
-
-                return;
-            }
-            $expectedApex = substr($fqdn, $dotPos + 1);
-            if ($expectedApex !== $parent->fqdn) {
-                $validator->errors()->add('fqdn', __('Wildcard subdomain must match the apex of the selected parent.'));
+            // Names are compared with those of other domains once everything else holds.
+            if ($validator->errors()->isEmpty()) {
+                $this->checkHostnames($validator);
             }
         });
+    }
+
+    /**
+     * A subdomain or wildcard subdomain must lie below the parent it names:
+     * the parent decides its owner, directory and certificate.
+     */
+    private function checkNameBelowParent(Validator $validator): void
+    {
+        if (! $this->isSubdomainMode()) {
+            return;
+        }
+
+        $parentId = $this->input('parent_domain_id');
+        $parentFqdn = is_int($parentId) || (is_string($parentId) && ctype_digit($parentId))
+            ? Domain::query()->whereKey((int) $parentId)->value('fqdn')
+            : null;
+
+        if (! is_string($parentFqdn) || $parentFqdn === '') {
+            return;
+        }
+
+        $fqdn = strtolower(trim((string) $this->input('fqdn', '')));
+        $parentFqdn = strtolower($parentFqdn);
+
+        if ($this->input('mode') === DomainMode::WildcardSubdomain->value) {
+            // *.example.com must have apex = example.com (the parent's fqdn)
+            if ($fqdn !== '*.'.$parentFqdn) {
+                $validator->errors()->add('fqdn', __('Wildcard subdomain must match the apex of the selected parent.'));
+            }
+
+            return;
+        }
+
+        if (! str_ends_with($fqdn, '.'.$parentFqdn)) {
+            $validator->errors()->add('fqdn', __('A subdomain must end with the name of its parent domain (.:parent).', ['parent' => $parentFqdn]));
+        }
+    }
+
+    /**
+     * Every host name the new domain would answer for must still be free and
+     * must not lie below a domain of another account.
+     */
+    private function checkHostnames(Validator $validator): void
+    {
+        $aliases = array_values(array_filter((array) $this->input('additional_hostnames', []), 'is_string'));
+
+        $wanted = DomainHostnames::served(
+            (string) $this->input('fqdn', ''),
+            in_array($this->input('mode'), [DomainMode::WildcardSubdomain->value, DomainMode::WildcardCatchall->value], true),
+            $this->boolean('enable_www_redirect'),
+            $aliases,
+            $this->input('mail_hosting') === MailHosting::Local->value,
+        );
+
+        $aliases = array_map(fn (string $alias): string => strtolower(trim($alias)), $aliases);
+
+        foreach (DomainHostnames::objections($wanted, $this->user()) as $host => $message) {
+            $validator->errors()->add(in_array($host, $aliases, true) ? 'additional_hostnames' : 'fqdn', $message);
+        }
+    }
+
+    private function isSubdomainMode(): bool
+    {
+        return in_array($this->input('mode'), [
+            DomainMode::Subdomain->value,
+            DomainMode::WildcardSubdomain->value,
+        ], true);
     }
 
     /**

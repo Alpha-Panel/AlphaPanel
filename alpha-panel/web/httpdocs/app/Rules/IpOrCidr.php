@@ -60,7 +60,7 @@ class IpOrCidr implements ValidationRule
      */
     private static function isValidPrefix(string $prefix, int $max): bool
     {
-        if ($prefix === '' || preg_match('/^\d{1,3}$/', $prefix) !== 1) {
+        if ($prefix === '' || preg_match('/\A\d{1,3}\z/', $prefix) !== 1) {
             return false;
         }
 

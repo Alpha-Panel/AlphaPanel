@@ -507,16 +507,31 @@ main[scroll-region] .fixed.inset-0 {
  * WebKit (iOS) paints url() filters in software and skips descendants on their own composited
  * layer: the overflow scroller's content, fixed overlays, animated popovers. Those get the filter
  * themselves. The matrices are projections (M·M = M), so a second pass on browsers that already
- * filtered them through <html> changes nothing. Scroll content holding a fixed overlay is left to
- * the overlay rule: a filter there would become the overlay's containing block.
+ * filtered them through <html> changes nothing.
+ * A filter makes its element the containing block of fixed descendants, so while the scroll content
+ * holds an open overlay the filter moves one level down, to the blocks that do not contain it.
+ * Anything fixed that is always rendered (Toast) must be teleported out of the page content.
  */
-html.cb-protanopia, html.cb-deuteranopia, html.cb-tritanopia { will-change: filter; }
-html.cb-protanopia,
-html.cb-protanopia :is([scroll-region] > :not(:has(.fixed)), .fixed, .ap-pop) { filter: url('#cb-protanopia'); }
-html.cb-deuteranopia,
-html.cb-deuteranopia :is([scroll-region] > :not(:has(.fixed)), .fixed, .ap-pop) { filter: url('#cb-deuteranopia'); }
-html.cb-tritanopia,
-html.cb-tritanopia :is([scroll-region] > :not(:has(.fixed)), .fixed, .ap-pop) { filter: url('#cb-tritanopia'); }
+html.cb-protanopia { --cb-filter: url('#cb-protanopia'); }
+html.cb-deuteranopia { --cb-filter: url('#cb-deuteranopia'); }
+html.cb-tritanopia { --cb-filter: url('#cb-tritanopia'); }
+html:is(.cb-protanopia, .cb-deuteranopia, .cb-tritanopia) {
+  will-change: filter;
+  &,
+  & [scroll-region] > :not(:has(.fixed)),
+  & [scroll-region] > :has(.fixed) > :not(.fixed, :has(.fixed)),
+  & :is(.fixed, .ap-pop) { filter: var(--cb-filter); }
+
+  /* iOS only: nested scrollers (tables, lists, dialogs), running animations and the shell bars
+     that end up above an open page dialog (header, tab strip, terminal dock) are layers too. */
+  @supports (-webkit-touch-callout: none) {
+    & :has(> * > [scroll-region]) > :not(:has([scroll-region])),
+    & :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto, .fixed.inset-0) > :not(.fixed, :has(.fixed)),
+    & :is(.sticky, .animate-spin, .animate-pulse, .animate-ping, .animate-ap-pulse, .swal2-container) {
+      filter: var(--cb-filter);
+    }
+  }
+}
 
 input[type='date']::-webkit-inner-spin-button,
 input[type='time']::-webkit-inner-spin-button,

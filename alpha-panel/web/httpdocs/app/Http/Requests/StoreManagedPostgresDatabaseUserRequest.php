@@ -15,7 +15,7 @@ class StoreManagedPostgresDatabaseUserRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'pg_user' => ['required', 'string', 'max:63', 'regex:/^[a-zA-Z_][a-zA-Z0-9_]*$/', 'unique:managed_pg_database_users,pg_user'],
+            'pg_user' => ['required', 'string', 'max:63', 'regex:/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', 'unique:managed_pg_database_users,pg_user'],
             'pg_password' => ['required', 'string', 'min:8', 'max:128', 'confirmed'],
         ];
     }

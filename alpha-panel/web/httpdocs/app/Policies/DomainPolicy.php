@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\DnsProvider;
 use App\Models\Domain;
 use App\Models\User;
 
@@ -209,8 +210,11 @@ class DomainPolicy
             return true;
         }
 
-        $domain->loadMissing('parentDomain:id,dns_provider');
-
-        return $domain->parentDomain?->usesCloudflare() ?? false;
+        // Asked of the database and not loaded onto the domain: a parent loaded
+        // here is one the controllers go on to use, and to send to the browser.
+        return Domain::query()
+            ->whereKey($domain->parent_domain_id)
+            ->where('dns_provider', DnsProvider::Cloudflare->value)
+            ->exists();
     }
 }

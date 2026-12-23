@@ -111,7 +111,7 @@ class FileManagerController extends ApiController
     public function chmod(Request $request, Domain $domain): JsonResponse
     {
         $this->authorize('manageFiles', $domain);
-        $request->validate(['path' => 'required|string', 'permissions' => 'required|string|regex:/^[0-7]{3,4}$/']);
+        $request->validate(['path' => 'required|string', 'permissions' => 'required|string|regex:/\A[0-7]{3,4}\z/']);
         $this->getService($domain)->chmod($request->input('path'), $request->input('permissions'));
 
         return response()->json(['message' => __('Permissions updated.')]);

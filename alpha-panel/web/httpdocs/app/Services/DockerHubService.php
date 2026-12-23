@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Rules\DockerImageReference;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -55,6 +56,11 @@ class DockerHubService
      */
     public function getTags(string $image, int $page = 1, int $pageSize = 50): array
     {
+        // The name is part of the path of the call and of the cache key.
+        if (! DockerImageReference::matches($image)) {
+            return ['results' => [], 'count' => 0];
+        }
+
         // Handle official images (no namespace) vs user images
         $path = str_contains($image, '/') ? $image : "library/{$image}";
         $cacheKey = "dockerhub:tags:{$image}:{$page}:{$pageSize}";

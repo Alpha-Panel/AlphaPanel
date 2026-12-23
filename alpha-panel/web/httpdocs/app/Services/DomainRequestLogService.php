@@ -4,10 +4,17 @@ namespace App\Services;
 
 use App\Enums\DomainType;
 use App\Models\Domain;
+use App\Support\TenantExec;
 use Carbon\CarbonImmutable;
 
 class DomainRequestLogService
 {
+    /**
+     * Prints the end of a log file that is a file: not a link, and not in a
+     * directory that is one. $1 is the path, $2 the number of lines.
+     */
+    private const TAIL_OF_A_FILE = '[ -f "$1" ] && [ ! -L "$1" ] && [ ! -L "${1%/*}" ] && exec tail -n "$2" -- "$1"';
+
     public function __construct(private PortainerService $portainer) {}
 
     /**
@@ -34,7 +41,7 @@ class DomainRequestLogService
 
         $entries = [];
         foreach ($this->resolveLogTargets($domain) as $target) {
-            $lines = $this->tailFile($target['container'], $target['path'], $maxLines);
+            $lines = $this->tailFile($target, $maxLines);
             foreach ($lines as $line) {
                 $parsed = $this->parseLogLine($line, $target['default_type'], $target['path']);
                 if ($parsed === null) {
@@ -89,7 +96,11 @@ class DomainRequestLogService
     }
 
     /**
-     * @return array<int, array{container: string, path: string, default_type: string}>
+     * The Apache logs are in the directory of the site, where its owner can put
+     * a link in their place. They are read as the owner's own account, which
+     * the link gives nothing more than the owner can read anyway.
+     *
+     * @return array<int, array{container: string, path: string, default_type: string, in_site_directory: bool, domain?: Domain}>
      */
     private function resolveLogTargets(Domain $domain): array
     {
@@ -101,11 +112,15 @@ class DomainRequestLogService
                     'container' => (string) config('panel.php_code_server_container', 'php-code-server'),
                     'path' => $logsPath.'/access.log',
                     'default_type' => 'access',
+                    'in_site_directory' => true,
+                    'domain' => $domain,
                 ],
                 [
                     'container' => (string) config('panel.php_code_server_container', 'php-code-server'),
                     'path' => $logsPath.'/error.log',
                     'default_type' => 'error',
+                    'in_site_directory' => true,
+                    'domain' => $domain,
                 ],
             ];
         }
@@ -115,22 +130,32 @@ class DomainRequestLogService
                 'container' => (string) config('panel.frankenphp_container', 'frankenphp'),
                 'path' => '/var/log/caddy/'.$domain->fqdn.'.log',
                 'default_type' => 'access',
+                'in_site_directory' => false,
             ],
         ];
     }
 
     /**
+     * @param  array{container: string, path: string, in_site_directory: bool, domain?: Domain}  $target
      * @return array<int, string>
      */
-    private function tailFile(string $container, string $path, int $maxLines): array
+    private function tailFile(array $target, int $maxLines): array
     {
         try {
-            $result = $this->portainer->execInContainer($container, [
-                'tail',
-                '-n',
-                (string) $maxLines,
-                $path,
-            ], timeout: 20);
+            $result = $target['in_site_directory']
+                ? $this->portainer->execInContainer(
+                    $target['container'],
+                    ['sh', '-c', self::TAIL_OF_A_FILE, 'sh', $target['path'], (string) $maxLines],
+                    timeout: 20,
+                    // Without an account nobody but root writes to the directory.
+                    user: TenantExec::accountOf($target['domain']),
+                )
+                : $this->portainer->execInContainer($target['container'], [
+                    'tail',
+                    '-n',
+                    (string) $maxLines,
+                    $target['path'],
+                ], timeout: 20);
         } catch (\Throwable) {
             return [];
         }

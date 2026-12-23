@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\FtpUser;
+use App\Support\SystemAccount;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -47,7 +49,8 @@ class LocalDomainFileManagerService
         // POSIX-portable usernames: lowercase letters, digits, underscore, hyphen.
         // First char must be letter or underscore; no leading hyphen (would be
         // misinterpreted as a runuser flag); no uppercase (ProFTPD/Linux conv.).
-        if ($username === '' || ! preg_match('/^[a-z_][a-z0-9_-]{0,31}$/', $username)) {
+        // Never a system account: the worker would run as root, www-data, ...
+        if (! preg_match('/\A[a-z_][a-z0-9_-]{0,31}\z/', $username) || SystemAccount::isPrivilegedOrAmbiguous($username)) {
             throw new RuntimeException("Invalid FTP username: {$username}");
         }
 
@@ -322,6 +325,28 @@ class LocalDomainFileManagerService
     }
 
     /**
+     * The worker runs as the tenant, and a process can read its own
+     * environment. So it is started with the few variables PHP needs and not
+     * with the panel's own, which hold credentials.
+     *
+     * @return array<string, string>
+     */
+    private function workerEnvironment(): array
+    {
+        $environment = ['PATH' => '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'];
+
+        foreach (['LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'PHPRC', 'PHP_INI_SCAN_DIR'] as $name) {
+            $value = getenv($name);
+
+            if (is_string($value) && $value !== '') {
+                $environment[$name] = $value;
+            }
+        }
+
+        return $environment;
+    }
+
+    /**
      * Spawn the worker, optionally piping stdin, return stdout.
      *
      * @param  array<string, string>  $args
@@ -336,7 +361,7 @@ class LocalDomainFileManagerService
             2 => ['pipe', 'w'],
         ];
 
-        $process = proc_open($cmd, $descriptors, $pipes);
+        $process = proc_open($cmd, $descriptors, $pipes, null, $this->workerEnvironment());
 
         if (! is_resource($process)) {
             throw new RuntimeException("Failed to spawn worker for action: {$action}");
@@ -361,6 +386,12 @@ class LocalDomainFileManagerService
         if ($exitCode !== 0) {
             $msg = trim($stderr) !== '' ? trim($stderr) : "exit code {$exitCode}";
             throw new RuntimeException("File manager worker failed ({$action}): {$msg}");
+        }
+
+        // What the worker left undone without failing, such as links in an
+        // archive that point outside the site.
+        if (trim($stderr) !== '') {
+            Log::notice("File manager worker ({$action}): ".mb_substr(trim($stderr), 0, 1000));
         }
 
         return $stdout;

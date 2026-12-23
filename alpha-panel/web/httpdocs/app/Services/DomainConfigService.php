@@ -61,6 +61,32 @@ class DomainConfigService
     }
 
     /**
+     * Remembers the domain's site file as it is now and returns the way back
+     * to it, for the caller to take when Caddy refuses what is written next.
+     * A refused file left on disk fails every later reload and restart, for
+     * all domains, and is loaded by a server that starts again for any reason.
+     *
+     * @return \Closure(): void
+     */
+    public function caddyConfigSnapshot(Domain $domain): \Closure
+    {
+        $path = $this->caddy->caddyfilePath($domain);
+        $previous = File::exists($path) ? File::get($path) : null;
+
+        return function () use ($path, $previous): void {
+            if ($previous === null) {
+                File::delete($path);
+                Log::warning("Configuration file removed again, Caddy refused it: {$path}");
+
+                return;
+            }
+
+            $this->directories->writeConfigFile($path, $previous);
+            Log::warning("Previous configuration file put back, Caddy refused the new one: {$path}");
+        };
+    }
+
+    /**
      * Regenerate only the Caddyfile for a domain, using the current cert state.
      * No exec calls — pure disk I/O. Safe to call on all domains at once.
      */

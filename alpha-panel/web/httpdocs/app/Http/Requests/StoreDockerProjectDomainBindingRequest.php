@@ -22,9 +22,10 @@ class StoreDockerProjectDomainBindingRequest extends FormRequest
                 'integer',
                 Rule::exists(DockerProject::class, 'id')->where(fn ($query) => $this->user()->isAdmin() ? $query : $query->where('created_by', $this->user()->id)),
             ],
-            'service_name' => ['required', 'string', 'max:128', 'regex:/^[a-z0-9][a-z0-9_\-]*$/'],
+            'service_name' => ['required', 'string', 'max:128', 'regex:/\A[a-z0-9][a-z0-9_\-]*\z/'],
             'container_port' => ['required', 'integer', 'min:1', 'max:65535'],
-            'path_prefix' => ['nullable', 'string', 'max:255', 'regex:/^\/[^\s]*$/'],
+            // Written unquoted into the domain's Caddyfile, so only plain path characters.
+            'path_prefix' => ['nullable', 'string', 'max:255', 'regex:/\A\/[a-zA-Z0-9\-_.~\/]*\z/'],
         ];
     }
 
@@ -32,7 +33,7 @@ class StoreDockerProjectDomainBindingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'path_prefix.regex' => __('Path prefix must start with / (e.g. /api).'),
+            'path_prefix.regex' => __('Path prefix must start with / and contain only letters, numbers, dots, tildes, hyphens, underscores, and forward slashes.'),
             'service_name.regex' => __('Service name must be lowercase letters, numbers, hyphens, or underscores.'),
         ];
     }

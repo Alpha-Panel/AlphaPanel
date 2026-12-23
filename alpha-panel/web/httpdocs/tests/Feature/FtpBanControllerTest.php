@@ -17,13 +17,16 @@ class FtpBanControllerTest extends TestCase
     private function mockPortainerForBanInfo(string $output = ''): void
     {
         if ($output === '') {
+            // What `ftpdctl ban info -v` prints on ProFTPD 1.3.9g.
             $output = implode("\n", [
-                'ftpdctl: ban info',
-                'Banned Hosts:',
-                '  192.168.1.100  since 2026-03-20 10:00:00  rule \'MaxLoginAttempts\'',
-                '  10.0.0.50  since 2026-03-20 11:30:00  rule \'MaxConnectionsPerHost\'',
-                'Banned Users:',
-                '  none',
+                'ftpdctl: Banned Hosts:',
+                'ftpdctl:   203.0.113.7',
+                'ftpdctl:     Reason: MaxLoginAttempts autoban at Tue Dec 22 16:48:26 2026',
+                'ftpdctl:     Expires: Tue Dec 22 17:48:26 2026 (in 3540 seconds)',
+                'ftpdctl:     <VirtualHost>: FTP Server (0.0.0.0#21)',
+                'ftpdctl:   198.51.100.23',
+                "ftpdctl:     Reason: requested by 'root' on Tue Dec 22 16:48:46 2026",
+                'ftpdctl:     Expires: never',
             ]);
         }
 
@@ -65,6 +68,20 @@ class FtpBanControllerTest extends TestCase
         $response->assertJsonStructure([
             'bans' => ['hosts'],
             'whitelist',
+        ]);
+        $response->assertJsonPath('bans.hosts', [
+            [
+                'ip' => '203.0.113.7',
+                'reason' => 'MaxLoginAttempts',
+                'added' => '2026-12-22T16:48:26+00:00',
+                'expires' => '2026-12-22T17:48:26+00:00',
+            ],
+            [
+                'ip' => '198.51.100.23',
+                'reason' => 'Manual ban',
+                'added' => '2026-12-22T16:48:46+00:00',
+                'expires' => null,
+            ],
         ]);
     }
 

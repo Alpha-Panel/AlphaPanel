@@ -17,7 +17,7 @@ class StoreManagedDatabaseUserRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'db_user' => ['required', 'string', 'max:32', 'regex:/^[a-zA-Z_][a-zA-Z0-9_]*$/', 'unique:managed_database_users,db_user'],
+            'db_user' => ['required', 'string', 'max:32', 'regex:/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', 'unique:managed_database_users,db_user'],
             'db_password' => ['required', 'string', 'min:8', 'max:128', 'confirmed'],
         ];
     }

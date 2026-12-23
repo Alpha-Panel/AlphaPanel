@@ -177,7 +177,7 @@ class ComposeFileService
     {
         $hostname = trim($hostname);
 
-        if (preg_match('/^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/', $hostname) === 1) {
+        if (preg_match('/\A[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?\z/', $hostname) === 1) {
             return $hostname;
         }
 
@@ -189,7 +189,7 @@ class ComposeFileService
      */
     private function isValidEnvKey(string $key): bool
     {
-        return preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $key) === 1;
+        return preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $key) === 1;
     }
 
     /**

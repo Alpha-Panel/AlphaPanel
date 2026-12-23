@@ -9,6 +9,7 @@ use App\Enums\DomainType;
 use App\Enums\IpAccessMode;
 use App\Enums\MailHosting;
 use App\Enums\SslMethod;
+use App\Rules\ValidDomainRootPath;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -363,10 +364,30 @@ class Domain extends Model
      */
     public function getWebRootPath(): string
     {
-        if ($this->linked_domain_id && $this->linkedDomain) {
-            return $this->linkedDomain->getWebRootPath();
+        // Follow the links to the domain that holds the files. Meeting a domain
+        // twice means the links form a loop: stop there instead of recursing.
+        $domain = $this;
+        $seen = [];
+
+        while ($domain->linked_domain_id && $domain->linkedDomain) {
+            $key = $domain->getKey() ?? 'unsaved:'.spl_object_id($domain);
+
+            if (isset($seen[$key])) {
+                break;
+            }
+
+            $seen[$key] = true;
+            $domain = $domain->linkedDomain;
         }
 
+        return $domain->ownWebRootPath();
+    }
+
+    /**
+     * The web root inside this domain's own directory, ignoring any link.
+     */
+    private function ownWebRootPath(): string
+    {
         $base = $this->getBasePath();
 
         if ($this->root_path && $this->isRootPathWithinJail($this->root_path)) {
@@ -396,7 +417,9 @@ class Domain extends Model
             return false;
         }
 
-        if (preg_match('/[\r\n\0]/', $rootPath) === 1) {
+        // Rows saved before validation limited the character set: a space or a
+        // quote in the path would break the generated server configuration.
+        if (! ValidDomainRootPath::hasSafeCharacters($rootPath)) {
             return false;
         }
 

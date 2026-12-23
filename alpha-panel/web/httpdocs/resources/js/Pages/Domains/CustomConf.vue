@@ -28,6 +28,7 @@
                                 :placeholder="placeholder"
                                 spellcheck="false"
                             ></textarea>
+                            <p v-if="form.errors.content" class="text-xs text-err">{{ form.errors.content }}</p>
 
                             <div class="flex items-center gap-3 pt-1">
                                 <button

@@ -35,8 +35,7 @@ class DomainCloudflareController extends Controller
 
     public function manage(Request $request, Domain $domain, CloudflareDnsService $cloudflare): Response
     {
-        $this->authorize('viewCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('viewCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
 
         return Inertia::render('Domains/Cloudflare', [
@@ -51,8 +50,7 @@ class DomainCloudflareController extends Controller
 
     public function summary(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('viewCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('viewCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
 
         return response()->json(
@@ -62,8 +60,7 @@ class DomainCloudflareController extends Controller
 
     public function settings(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('viewCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('viewCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
         $settings = [];
 
@@ -82,8 +79,7 @@ class DomainCloudflareController extends Controller
 
     public function dnssecStatus(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('viewCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('viewCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
         $dnssec = null;
 
@@ -99,8 +95,7 @@ class DomainCloudflareController extends Controller
 
     public function firewallRules(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('viewCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('viewCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
         $firewallRules = [];
 
@@ -116,8 +111,7 @@ class DomainCloudflareController extends Controller
 
     public function status(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('viewCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('viewCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
 
         $settings = [];
@@ -144,8 +138,7 @@ class DomainCloudflareController extends Controller
 
     public function sync(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('manageCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('manageCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
         $beforeState = [
             'cloudflare_enabled' => $targetDomain->usesCloudflare(),
@@ -217,8 +210,7 @@ class DomainCloudflareController extends Controller
 
     public function add(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('manageCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('manageCloudflare', $domain);
         $beforeZoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
         $beforeState = [
             'cloudflare_enabled' => $targetDomain->usesCloudflare(),
@@ -273,8 +265,7 @@ class DomainCloudflareController extends Controller
 
     public function purgeCache(Request $request, Domain $domain, CloudflareDnsService $cloudflare): JsonResponse
     {
-        $this->authorize('manageCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('manageCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
         $beforeState = [
             'zone_exists' => (bool) ($zoneSummary['exists'] ?? false),
@@ -341,8 +332,7 @@ class DomainCloudflareController extends Controller
         Domain $domain,
         CloudflareDnsService $cloudflare,
     ): JsonResponse {
-        $this->authorize('manageCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('manageCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
 
         if (! ($zoneSummary['exists'] ?? false) || ! is_string($zoneSummary['zone_id'])) {
@@ -439,8 +429,7 @@ class DomainCloudflareController extends Controller
         Domain $domain,
         CloudflareDnsService $cloudflare,
     ): JsonResponse {
-        $this->authorize('manageCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('manageCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
 
         if (! ($zoneSummary['exists'] ?? false) || ! is_string($zoneSummary['zone_id'])) {
@@ -505,8 +494,7 @@ class DomainCloudflareController extends Controller
         Domain $domain,
         CloudflareDnsService $cloudflare,
     ): JsonResponse {
-        $this->authorize('manageCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('manageCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
 
         if (! ($zoneSummary['exists'] ?? false) || ! is_string($zoneSummary['zone_id'])) {
@@ -581,8 +569,7 @@ class DomainCloudflareController extends Controller
         string $ruleId,
         CloudflareDnsService $cloudflare,
     ): JsonResponse {
-        $this->authorize('manageCloudflare', $domain);
-        $targetDomain = $this->resolveTargetDomain($domain);
+        $targetDomain = $this->authorizedTarget('manageCloudflare', $domain);
         $zoneSummary = $cloudflare->getZoneSummary($targetDomain->fqdn);
 
         if (! ($zoneSummary['exists'] ?? false) || ! is_string($zoneSummary['zone_id'])) {
@@ -647,6 +634,24 @@ class DomainCloudflareController extends Controller
             'status' => 'success',
             'message' => __('Cloudflare firewall rule deleted successfully.'),
         ]);
+    }
+
+    /**
+     * The domain whose Cloudflare zone the action applies to. For a subdomain
+     * that is the zone of its parent, which covers the parent and every other
+     * subdomain as well, so the right is needed on the parent too.
+     */
+    private function authorizedTarget(string $ability, Domain $domain): Domain
+    {
+        $this->authorize($ability, $domain);
+
+        $target = $this->resolveTargetDomain($domain);
+
+        if (! $target->is($domain)) {
+            $this->authorize($ability, $target);
+        }
+
+        return $target;
     }
 
     private function resolveTargetDomain(Domain $domain): Domain

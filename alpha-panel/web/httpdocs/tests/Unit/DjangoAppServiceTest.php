@@ -57,6 +57,42 @@ class DjangoAppServiceTest extends TestCase
         $this->assertStringContainsString('stdout_logfile=/var/log/django-example-com.log', $conf);
     }
 
+    public function test_a_renamed_account_is_written_without_asking_the_container(): void
+    {
+        $root = sys_get_temp_dir().'/ap-dj-'.bin2hex(random_bytes(6));
+        mkdir($root.'/php-code-server/supervisor.d', 0755, true);
+        config(['panel.compose_project_root' => $root]);
+
+        try {
+            $portainer = Mockery::mock(PortainerService::class);
+            // The account does not exist under its new name yet: nothing may run as it.
+            $portainer->shouldNotReceive('execInContainer');
+            $service = new DjangoAppService($portainer);
+
+            $app = $this->makeApp('asgi');
+            $path = $service->confPath($app);
+
+            // What the last look at the venv decided, with the old account name.
+            file_put_contents($path.'.disabled', "[program:django-example-com]\ncommand='gunicorn' '--worker-class' 'uvicorn.workers.UvicornWorker'\nuser=oldname\nautostart=false\n");
+
+            $service->rewriteForRenamedAccount($app);
+
+            $conf = (string) file_get_contents($path);
+            $this->assertMatchesRegularExpression('/^\s*user=exampleuser$/m', $conf);
+            $this->assertStringNotContainsString('oldname', $conf);
+            $this->assertMatchesRegularExpression('/^\s*autostart=false$/m', $conf);
+            $this->assertStringContainsString("'--worker-class' 'uvicorn.workers.UvicornWorker'", $conf);
+            $this->assertFileDoesNotExist($path.'.disabled');
+
+            // Nothing to rewrite for an app that has no program file.
+            unlink($path);
+            $service->rewriteForRenamedAccount($app);
+            $this->assertFileDoesNotExist($path);
+        } finally {
+            exec('rm -rf '.escapeshellarg($root));
+        }
+    }
+
     public function test_gunicorn_always_gets_panel_owned_config(): void
     {
         $conf = $this->service()->buildConf($this->makeApp());
@@ -86,7 +122,8 @@ class DjangoAppServiceTest extends TestCase
 
         $this->assertStringContainsString('DJANGO_SETTINGS_MODULE="alphapanel_settings"', $conf);
         $this->assertStringNotContainsString('ignored.module', $conf);
-        $this->assertStringContainsString('SECRET_KEY="a\\"b%%c"', $conf);
+        // supervisord knows no escape for a quote: the value goes between the other kind.
+        $this->assertStringContainsString('SECRET_KEY=\'a"b%%c\'', $conf);
         $this->assertStringContainsString('PYTHONUNBUFFERED="1"', $conf);
         $this->assertStringNotContainsString('/evil', $conf);
     }

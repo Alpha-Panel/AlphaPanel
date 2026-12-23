@@ -6,6 +6,7 @@ use App\Http\Middleware\ApiTokenIpMiddleware;
 use App\Http\Middleware\EnforceImpersonationTtl;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureMailFeature;
+use App\Http\Middleware\EnsureSessionPassedSecondFactor;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\IdempotencyKey;
 use App\Http\Middleware\SetLocale;
@@ -30,13 +31,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
 
-        // Trusted reverse proxies. Defaults to Docker bridge CIDRs so the panel
-        // honours X-Forwarded-* from Caddy/frankenphp containers without
-        // accepting spoofed headers from arbitrary upstreams. Override via
-        // TRUSTED_PROXIES env (comma-separated CIDR list or "*" for all).
-        $trustedProxies = env('TRUSTED_PROXIES', '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16');
+        // Which proxies are believed is in config/trustedproxy.php, and by
+        // default none is: browsers reach the panel directly. It is not read
+        // here because this runs before the environment file is loaded, so a
+        // value set there never arrived, and the private ranges that were
+        // believed instead are where the hosted sites and the users are.
         $middleware->trustProxies(
-            at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', (string) $trustedProxies)),
             headers: Request::HEADER_X_FORWARDED_FOR
                 | Request::HEADER_X_FORWARDED_HOST
                 | Request::HEADER_X_FORWARDED_PORT
@@ -51,6 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
             'api.token.ip' => ApiTokenIpMiddleware::class,
+            'api.second-factor' => EnsureSessionPassedSecondFactor::class,
             'idempotency' => IdempotencyKey::class,
             'mail.feature' => EnsureMailFeature::class,
         ]);

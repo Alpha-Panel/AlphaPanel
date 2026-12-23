@@ -5,12 +5,29 @@ namespace App\Services;
 use App\Enums\DomainType;
 use App\Models\Domain;
 use App\Models\FtpUser;
+use App\Services\Domain\DomainDirectoryService;
+use App\Services\Domain\PhpFpmConfigRenderer;
+use App\Support\SystemAccount;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 
 class FtpUserService
 {
+    /**
+     * Placeholder for the second users.env field. FTP authenticates against
+     * MySQL and the container entrypoints create the Linux accounts locked, so
+     * this value is never a credential and must never be handed to chpasswd.
+     */
     private const DUMMY_PASSWORD = '12345';
+
+    /**
+     * Uid/gid range of tenant accounts inside the PHP containers. Everything
+     * below belongs to the image (root, www-data, ...); 65534 is nobody.
+     * The container entrypoints enforce the same range.
+     */
+    private const MIN_TENANT_UID = 1000;
+
+    private const MAX_TENANT_UID = 59999;
 
     public function __construct(
         private PortainerService $portainer,
@@ -24,6 +41,8 @@ class FtpUserService
      */
     public function addUser(Domain $domain, string $username, string $password): FtpUser
     {
+        $this->assertNewUsername($username);
+
         $uid = $this->getNextUid();
 
         $ftpUser = FtpUser::create([
@@ -55,6 +74,7 @@ class FtpUserService
         $usernameChanged = $username && $username !== $oldUsername;
 
         if ($usernameChanged) {
+            $this->assertNewUsername($username);
             $ftpUser->update(['username' => $username]);
         }
 
@@ -71,7 +91,90 @@ class FtpUserService
         );
 
         if ($usernameChanged) {
+            // PHP-FPM pools and supervisor programs name the account. Left with
+            // the old name, php-fpm would start none of the pools of that PHP
+            // version after the restart and supervisord none of its programs.
+            $this->rewriteAccountReferences($ftpUser);
+
+            // The renamed account keeps its UID. Drop the old name from the running
+            // containers first: an entrypoint that still finds the UID taken cannot
+            // create the new account (images built before the entrypoint handled
+            // this abort on it and never come back up).
+            $this->removeSystemUser($oldUsername, $ftpUser->uid !== null ? (int) $ftpUser->uid : null);
             $this->restartPhpContainers();
+        }
+    }
+
+    /**
+     * Write again every generated file that carries the account name of this
+     * FTP user: the PHP-FPM pool and the site programs of its domain and of the
+     * subdomains that run as the same account, and the Django program.
+     * Nothing is reloaded here; the caller restarts the containers.
+     */
+    private function rewriteAccountReferences(FtpUser $ftpUser): void
+    {
+        $domain = Domain::query()->with(['ftpUser', 'phpVersion', 'phpSetting', 'djangoApp'])->find($ftpUser->domain_id);
+
+        if ($domain === null) {
+            return;
+        }
+
+        $inheriting = Domain::query()
+            ->where('parent_domain_id', $domain->id)
+            ->whereDoesntHave('ftpUser')
+            ->with(['parentDomain.ftpUser', 'phpVersion', 'phpSetting'])
+            ->get();
+
+        foreach ([$domain, ...$inheriting] as $affected) {
+            try {
+                app(PhpFpmConfigRenderer::class)->writePhpFpmConfig($affected);
+            } catch (\Throwable $e) {
+                Log::error("PHP-FPM pool of {$affected->fqdn} not rewritten for the renamed FTP user: {$e->getMessage()}");
+            }
+
+            try {
+                app(SupervisorConfigService::class)->resyncAll($affected->fqdn, apply: false);
+            } catch (\Throwable $e) {
+                Log::error("Site programs of {$affected->fqdn} not rewritten for the renamed FTP user: {$e->getMessage()}");
+            }
+        }
+
+        if ($domain->djangoApp !== null) {
+            try {
+                app(DjangoAppService::class)->rewriteForRenamedAccount($domain->djangoApp);
+            } catch (\Throwable $e) {
+                Log::error("Django program of {$domain->fqdn} not rewritten for the renamed FTP user: {$e->getMessage()}");
+            }
+        }
+    }
+
+    /**
+     * Pick a free, valid username derived from the domain name.
+     */
+    public function suggestUsername(string $fqdn): string
+    {
+        $base = SystemAccount::suggestFromFqdn($fqdn);
+        $candidate = $base;
+        $suffix = 1;
+
+        while (! SystemAccount::isValidNewUsername($candidate) || FtpUser::where('username', $candidate)->exists()) {
+            $candidate = substr($base, 0, 28).$suffix;
+            $suffix++;
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * The username becomes a Linux account and the identity of everything the
+     * tenant runs, so new names are checked here as well as in the requests.
+     *
+     * @throws \InvalidArgumentException When the name may not be used for a new account.
+     */
+    private function assertNewUsername(string $username): void
+    {
+        if (! SystemAccount::isValidNewUsername($username)) {
+            throw new \InvalidArgumentException('Invalid FTP username.');
         }
     }
 
@@ -117,7 +220,12 @@ class FtpUserService
             throw new \RuntimeException('No FTP user exists for this domain.');
         }
 
-        $username = $domain->ftpUser->username;
+        $username = (string) $domain->ftpUser->username;
+
+        if (SystemAccount::isPrivilegedOrAmbiguous($username)) {
+            throw new \RuntimeException('The FTP username of this domain is a system account name.');
+        }
+
         $basePath = escapeshellarg($domain->getBasePath());
         $userIniPath = escapeshellarg("{$domain->getWebRootPath()}/.user.ini");
 
@@ -133,7 +241,11 @@ class FtpUserService
 
         $result = $this->portainer->execInContainer(
             $container,
-            ['sh', '-c', 'chown '.escapeshellarg($username).":www-data -R {$basePath}"],
+            // Everything below the base path is tenant-writable, so the recursive
+            // chown runs from inside the directory after `cd -P` confirmed it is the
+            // canonical path. A symlinked component (e.g. "subdomains" pointing at
+            // another tenant or /etc) can therefore not redirect it.
+            ['sh', '-c', "cd -P -- {$basePath} 2>/dev/null && [ \"\$(pwd -P)\" = {$basePath} ] || { echo 'Refusing to change ownership: the base path is not a canonical directory.' >&2; exit 1; }; chown ".escapeshellarg($username).':www-data -R .'],
             300,
         );
 
@@ -143,10 +255,12 @@ class FtpUserService
             throw new \RuntimeException($error !== '' ? $error : 'Unknown error.');
         }
 
-        // Relock .user.ini — root-owned and immutable so site owner cannot tamper
+        // Relock .user.ini — recreated root-owned and read-only. It is rebuilt and
+        // renamed into place instead of chown/chmod-ed by path, because the tenant
+        // could swap the file for a symlink to somebody else's file in between.
         $this->portainer->execInContainer(
             $container,
-            ['sh', '-c', "chown root:root {$userIniPath} && chmod 444 {$userIniPath} && chattr +i {$userIniPath} 2>/dev/null || true"],
+            ['sh', '-c', DomainDirectoryService::userIniScript($domain)],
         );
 
         return "chown {$username}:www-data -R on {$domain->getBasePath()}";
@@ -239,13 +353,30 @@ class FtpUserService
 
         $merged = [];
 
+        // Every field ends up in a file the container entrypoints read as root.
+        // Entries whose name, home or uid could break the format (or be expanded
+        // by an entrypoint that still sources the file) are left out.
         foreach ($fileMap as $username => $entry) {
-            if (! in_array($username, $dbUsernames)) {
-                $merged[$username] = "{$entry['username']}|{$entry['password']}|{$entry['path']}|{$entry['uid']}";
+            if (in_array($username, $dbUsernames)) {
+                continue;
             }
+
+            if (! $this->isWritableEntry((string) $entry['username'], (string) $entry['path'], (string) $entry['uid'])) {
+                Log::warning('FTP users.env: dropped an unmanaged entry with unsafe fields.');
+
+                continue;
+            }
+
+            $merged[$username] = "{$entry['username']}|{$entry['password']}|{$entry['path']}|{$entry['uid']}";
         }
 
         foreach ($dbUsers as $ftpUser) {
+            if (! $this->isWritableEntry((string) $ftpUser->username, (string) $ftpUser->homedir, (string) $ftpUser->uid)) {
+                Log::warning("FTP users.env: skipped FTP user #{$ftpUser->id} because its username, home directory or uid is unsafe.");
+
+                continue;
+            }
+
             $merged[$ftpUser->username] = "{$ftpUser->username}|".self::DUMMY_PASSWORD."|{$ftpUser->homedir}|{$ftpUser->uid}";
         }
 
@@ -273,6 +404,16 @@ class FtpUserService
 
         File::put($path, $content);
         Log::info('FTP users.env synced: '.count($merged).' total entries ('.count($dbUsernames).' managed by panel).');
+    }
+
+    /**
+     * Whether a user/home/uid triple may be written to users.env.
+     */
+    private function isWritableEntry(string $username, string $homedir, string $uid): bool
+    {
+        return SystemAccount::isUsersEnvSafe($username)
+            && SystemAccount::isSafeHomePath($homedir)
+            && preg_match('/\A[0-9]{1,9}\z/', $uid) === 1;
     }
 
     /**
@@ -330,6 +471,18 @@ class FtpUserService
     {
         $username = trim($username);
 
+        // A legacy FTP user may be called "www-data", "root" or "33": such a name
+        // (or a uid outside the tenant range) must never reach deluser/userdel.
+        if ($username !== '' && SystemAccount::isPrivilegedOrAmbiguous($username)) {
+            Log::warning('Refusing to drop a system account by name.', ['username' => $username]);
+            $username = '';
+        }
+
+        if ($uid !== null && ($uid < self::MIN_TENANT_UID || $uid > self::MAX_TENANT_UID)) {
+            Log::warning("Refusing to drop the account of uid {$uid}: outside the tenant uid range.");
+            $uid = null;
+        }
+
         if ($username === '' && $uid === null) {
             Log::warning('Refusing to drop system user: neither a username nor a uid was given.');
 
@@ -341,8 +494,11 @@ class FtpUserService
 
         if ($username !== '') {
             $name = escapeshellarg($username);
-            $commands[] = 'id '.$name.' >/dev/null 2>&1 && { deluser '.$name.' >/dev/null 2>&1 || userdel -f '.$name.' >/dev/null 2>&1; }';
-            $commands[] = 'delgroup '.$name.' >/dev/null 2>&1 || groupdel '.$name.' >/dev/null 2>&1 || true';
+            // Only an account/group whose id is in the tenant range is removed, so a
+            // name that collides with an account shipped in the image is left alone.
+            $range = '[ "$n" -ge '.self::MIN_TENANT_UID.' ] && [ "$n" -le '.self::MAX_TENANT_UID.' ]';
+            $commands[] = 'n=$(id -u '.$name.' 2>/dev/null) && '.$range.' && { deluser '.$name.' >/dev/null 2>&1 || userdel -f '.$name.' >/dev/null 2>&1; }';
+            $commands[] = 'n=$(getent group '.$name.' | cut -d: -f3); [ -n "$n" ] && '.$range.' && { delgroup '.$name.' >/dev/null 2>&1 || groupdel '.$name.' >/dev/null 2>&1; }';
         }
 
         if ($uid !== null) {

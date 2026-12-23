@@ -7,6 +7,9 @@ use App\Jobs\DeleteDomainJob;
 use App\Jobs\ProvisionDomainJob;
 use App\Models\AuditLog;
 use App\Models\Domain;
+use App\Rules\AdminOnlyField;
+use App\Rules\CorsOrigins;
+use App\Rules\FtpUsername;
 use App\Rules\SafeCaddyDirectives;
 use App\Rules\ValidDomainRootPath;
 use App\Rules\ValidHostname;
@@ -14,12 +17,14 @@ use App\Services\CloudflareDnsService;
 use App\Services\Domain\DomainFormOptionsService;
 use App\Services\FtpUserService;
 use App\Services\Mail\MailSettingsService;
+use App\Support\DomainHostnames;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class DomainController extends ApiController
 {
@@ -58,12 +63,20 @@ class DomainController extends ApiController
             'php_version_id' => 'nullable|integer|exists:php_versions,id',
             'dns_provider' => 'nullable|string|in:local,cloudflare,none',
             'enable_www_redirect' => 'boolean',
-            'ftp_username' => 'nullable|string|max:100',
+            'ftp_username' => ['nullable', 'string', 'max:32', new FtpUsername, 'unique:ftp_users,username'],
             'ftp_password' => 'nullable|string|min:8',
             'mail_hosting' => ['nullable', 'string', Rule::in($this->allowedMailHostingValues())],
             'mail_remote_mx_host' => 'nullable|string|max:255|required_if:mail_hosting,remote',
             'mail_remote_mx_priority' => 'nullable|integer|between:0,65535',
         ]);
+
+        $this->ensureHostnamesAreFree($request, 'fqdn', DomainHostnames::served(
+            $validated['fqdn'],
+            false,
+            (bool) ($validated['enable_www_redirect'] ?? false),
+            null,
+            ($validated['mail_hosting'] ?? null) === MailHosting::Local->value,
+        ));
 
         $validated['owner_user_id'] = $validated['owner_user_id'] ?? $request->user()->id;
         $validated['modsecurity_enabled'] = true;
@@ -90,7 +103,7 @@ class DomainController extends ApiController
 
     public function show(Request $request, Domain $domain): JsonResponse
     {
-        $this->ensureCanViewDomain($request, $domain);
+        $this->authorize('view', $domain);
 
         $domain->load(['owner:id,name,email', 'phpVersion:id,version', 'ftpUser:id,username,domain_id', 'activeSslCertificate', 'subdomains:id,fqdn,type,status,parent_domain_id,php_version_id']);
 
@@ -99,7 +112,7 @@ class DomainController extends ApiController
 
     public function update(Request $request, Domain $domain): JsonResponse
     {
-        $this->ensureCanManageDomain($request, $domain);
+        $this->authorize('update', $domain);
 
         $validated = $request->validate([
             'type' => 'sometimes|string|in:legacy,modern',
@@ -111,20 +124,58 @@ class DomainController extends ApiController
                 new ValidDomainRootPath(fn (): ?string => $domain->getApexDomain()),
             ],
             'php_version_id' => 'nullable|integer|exists:php_versions,id',
-            'dns_provider' => 'nullable|string|in:local,cloudflare,none',
+            // Which DNS service the panel manages for the domain: a domain marked
+            // as being on Cloudflare is given the zone of that name in the
+            // account. Switched by administrators, as on switch-provider.
+            'dns_provider' => [
+                'nullable',
+                'string',
+                'in:local,cloudflare,none',
+                new AdminOnlyField($request->user(), $domain->dns_provider?->value),
+            ],
             'enable_www_redirect' => 'boolean',
             'additional_hostnames' => 'nullable|array',
             'additional_hostnames.*' => ['string', 'max:255', new ValidHostname],
             'enable_worker' => 'boolean',
             'worker_num' => 'nullable|integer|min:1|max:256',
-            'custom_caddy_directives' => ['nullable', 'string', 'max:5000', new SafeCaddyDirectives(strict: false)],
+            // Hand-written directives replace the generated handler, which is
+            // configuration of the shared server: only panel admins change them
+            // or switch them on (same policy as UpdateDomainRequest). While the
+            // bypass is off they are not rendered and are kept as text.
+            'custom_caddy_directives' => [
+                'nullable',
+                'string',
+                'max:5000',
+                match (true) {
+                    ! $request->user()->isAdmin() => new AdminOnlyField($request->user(), $domain->custom_caddy_directives),
+                    $request->has('bypass_reverse_proxy') ? $request->boolean('bypass_reverse_proxy') : (bool) $domain->bypass_reverse_proxy => new SafeCaddyDirectives(strict: false),
+                    default => 'string',
+                },
+            ],
             'cors_enabled' => 'boolean',
-            'cors_allowed_origins' => 'nullable|string',
-            'bypass_reverse_proxy' => 'boolean',
+            // Checked while CORS is or stays on. Switched off, the origins are
+            // not rendered and are kept as text, so that a client sending the
+            // whole domain back is not stopped by a value from before the
+            // check; the renderer leaves out what is not an origin.
+            'cors_allowed_origins' => [
+                'nullable',
+                'string',
+                'max:2000',
+                ...(($request->has('cors_enabled') ? $request->boolean('cors_enabled') : (bool) $domain->cors_enabled) ? [new CorsOrigins] : []),
+            ],
+            'bypass_reverse_proxy' => ['boolean', new AdminOnlyField($request->user(), (bool) $domain->bypass_reverse_proxy)],
             'mail_hosting' => ['nullable', 'string', Rule::in($this->allowedMailHostingValues())],
             'mail_remote_mx_host' => 'nullable|string|max:255|required_if:mail_hosting,remote',
             'mail_remote_mx_priority' => 'nullable|integer|between:0,65535',
         ]);
+
+        $this->ensureHostnamesAreFree($request, 'additional_hostnames', DomainHostnames::servedAfter($domain, $validated), $domain);
+
+        // An empty value passes the rules above; it is not a way to clear what
+        // only an administrator may change.
+        if (! $request->user()->isAdmin()) {
+            unset($validated['dns_provider'], $validated['bypass_reverse_proxy'], $validated['custom_caddy_directives']);
+        }
 
         $previousMailHosting = $domain->mail_hosting;
         $domain->update($validated);
@@ -174,17 +225,24 @@ class DomainController extends ApiController
 
     public function updateFtp(Request $request, Domain $domain, FtpUserService $ftpUserService): JsonResponse
     {
-        $this->ensureCanManageDomain($request, $domain);
-
-        // Same rules as the web DomainController::updateFtp — the username becomes a
-        // Linux account inside the PHP containers, so it must stay within what
-        // useradd accepts and what FtpUserService can later remove.
-        $validated = $request->validate([
-            'username' => ['required', 'string', 'max:32', 'alpha_dash'],
-            'password' => ['nullable', 'string', 'min:8', 'max:128'],
-        ]);
+        $this->authorize('manageFtp', $domain);
 
         $ftpUser = $domain->ftpUser;
+
+        // Same rules as the web DomainController::updateFtp — the username becomes a
+        // Linux account inside the PHP containers and the identity of everything the
+        // tenant runs there. An unchanged legacy name stays accepted. A new account
+        // always needs a password: an empty one would allow password-less FTP logins.
+        $validated = $request->validate([
+            'username' => [
+                'required',
+                'string',
+                'max:32',
+                new FtpUsername(except: $ftpUser?->username),
+                Rule::unique('ftp_users', 'username')->ignore($ftpUser?->id),
+            ],
+            'password' => [Rule::requiredIf($ftpUser === null), 'nullable', 'string', 'min:8', 'max:128'],
+        ]);
 
         if ($ftpUser) {
             $ftpUserService->updateUser(
@@ -193,7 +251,7 @@ class DomainController extends ApiController
                 username: $validated['username'],
             );
         } else {
-            $ftpUserService->addUser($domain, $validated['username'], $validated['password'] ?? '');
+            $ftpUserService->addUser($domain, $validated['username'], $validated['password']);
         }
 
         return response()->json(['data' => $domain->fresh('ftpUser')->ftpUser]);
@@ -201,7 +259,7 @@ class DomainController extends ApiController
 
     public function fixFtpPermissions(Request $request, Domain $domain, FtpUserService $ftpUserService): JsonResponse
     {
-        $this->ensureCanManageDomain($request, $domain);
+        $this->authorize('manageFtp', $domain);
 
         try {
             $summary = $ftpUserService->fixPermissions($domain);
@@ -301,31 +359,27 @@ class DomainController extends ApiController
         return response()->json(['data' => $statuses]);
     }
 
+    /**
+     * Refuse host names that another domain answers for already or that lie
+     * below a domain of another account, as the web forms do. One duplicate
+     * site name makes Caddy reject the configuration of every domain.
+     *
+     * @param  list<string>  $wanted
+     */
+    private function ensureHostnamesAreFree(Request $request, string $field, array $wanted, ?Domain $domain = null): void
+    {
+        $objections = DomainHostnames::objections($wanted, $request->user(), $domain);
+
+        if ($objections !== []) {
+            throw ValidationException::withMessages([$field => array_values($objections)]);
+        }
+    }
+
     private function ensureAdmin(Request $request): void
     {
         if (! $request->user()->isAdmin()) {
             abort(403, 'Admin access required.');
         }
-    }
-
-    private function ensureCanViewDomain(Request $request, Domain $domain): void
-    {
-        $user = $request->user();
-        if ($user->isAdmin()) {
-            return;
-        }
-        if ($domain->owner_user_id === $user->id) {
-            return;
-        }
-        if ($domain->authorizedUsers()->where('user_id', $user->id)->exists()) {
-            return;
-        }
-        abort(403);
-    }
-
-    private function ensureCanManageDomain(Request $request, Domain $domain): void
-    {
-        $this->ensureCanViewDomain($request, $domain);
     }
 
     /**

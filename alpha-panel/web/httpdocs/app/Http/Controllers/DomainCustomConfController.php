@@ -26,8 +26,11 @@ class DomainCustomConfController extends Controller
     {
         $this->authorize('update', $domain);
 
+        // custom.conf extends the generated site block. Panel admins, who write
+        // the server's configuration anyway, get the lenient policy; everyone
+        // else may not redefine routing, the document root or upstreams.
         $request->validate([
-            'content' => ['nullable', 'string', 'max:65536', new SafeCaddyDirectives],
+            'content' => ['nullable', 'string', 'max:65536', new SafeCaddyDirectives(strict: ! $request->user()->isAdmin())],
         ]);
 
         $customConf->save($domain, $request->string('content')->toString());

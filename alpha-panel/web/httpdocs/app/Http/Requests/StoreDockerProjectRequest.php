@@ -15,7 +15,7 @@ class StoreDockerProjectRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9][a-z0-9\-]*[a-z0-9]$|^[a-z0-9]$/', 'unique:docker_projects,name'],
+            'name' => ['required', 'string', 'max:64', 'regex:/\A[a-z0-9][a-z0-9\-]*[a-z0-9]\z|\A[a-z0-9]\z/', 'unique:docker_projects,name'],
             'display_name' => ['nullable', 'string', 'max:255'],
             'compose_yaml' => ['nullable', 'string', 'max:262144'],
         ];

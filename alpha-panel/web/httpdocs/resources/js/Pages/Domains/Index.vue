@@ -36,6 +36,7 @@
                                 </svg>
                             </div>
                             <button
+                                v-if="can('panel.domains.create')"
                                 type="button"
                                 @click="showCreateDomainModal = true"
                                 class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white shadow-theme-xs hover:bg-brand-600"
@@ -255,6 +256,7 @@ import { useI18n } from '@/Composables/useI18n';
 import { useToast } from '@/Composables/useToast';
 import { useDomainMode } from '@/Composables/useDomainMode';
 import { useProvisionProgress } from '@/Composables/useProvisionProgress';
+import { useCan } from '@/Composables/useCan';
 
 defineProps<{
     phpVersions: Array<Record<string, any>>;
@@ -274,10 +276,11 @@ const { t } = useI18n();
 const { addToast } = useToast();
 const { domainModeLabel } = useDomainMode();
 const { jobs: progressJobs, trackDeletion } = useProvisionProgress();
+const { can } = useCan();
 
 onMounted(() => {
     const query = new URLSearchParams(window.location.search);
-    if (query.has('create')) {
+    if (query.has('create') && can('panel.domains.create')) {
         showCreateDomainModal.value = true;
     }
 });

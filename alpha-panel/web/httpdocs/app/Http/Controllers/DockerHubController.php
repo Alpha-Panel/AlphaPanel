@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Rules\DockerImageReference;
 use App\Services\DockerHubService;
 use App\Services\PortainerService;
 use Illuminate\Http\JsonResponse;
@@ -39,7 +40,7 @@ class DockerHubController extends Controller
     public function tags(Request $request): JsonResponse
     {
         $request->validate([
-            'image' => 'required|string|max:255',
+            'image' => ['required', 'string', 'max:255', new DockerImageReference],
         ]);
 
         $tags = $this->dockerHub->getTags($request->input('image'));
@@ -50,7 +51,7 @@ class DockerHubController extends Controller
     public function imageConfig(Request $request): JsonResponse
     {
         $request->validate([
-            'image' => 'required|string|max:255',
+            'image' => ['required', 'string', 'max:255', new DockerImageReference],
         ]);
 
         try {

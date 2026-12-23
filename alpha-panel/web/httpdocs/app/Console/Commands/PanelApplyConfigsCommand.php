@@ -6,7 +6,9 @@ use App\Models\Domain;
 use App\Services\Acme\AcmeService;
 use App\Services\DomainConfigService;
 use App\Services\ReloadService;
+use App\Services\SupervisorConfigService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Schema;
 
 class PanelApplyConfigsCommand extends Command
 {
@@ -56,6 +58,19 @@ class PanelApplyConfigsCommand extends Command
                 $this->call('panel:django-resync', $args);
             } catch (\Throwable $e) {
                 $this->warn("Django resync failed: {$e->getMessage()}");
+            }
+
+            // The same for the site programs (queue worker, Reverb, SSR, ...).
+            try {
+                if (Schema::hasTable('domain_supervisors')) {
+                    $programs = app(SupervisorConfigService::class)->resyncAll($this->option('domain'));
+                    $this->line("Site programs: {$programs['written']} definition(s) rewritten.");
+                    foreach ($programs['failed'] as $file => $reason) {
+                        $this->warn("  FAIL  {$file}: {$reason}");
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->warn("Site program resync failed: {$e->getMessage()}");
             }
         }
 

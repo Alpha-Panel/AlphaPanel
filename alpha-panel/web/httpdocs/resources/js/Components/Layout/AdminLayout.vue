@@ -35,7 +35,6 @@
 
         <ProvisionProgressToast />
         <DockerDeployProgressToast />
-        <ColorBlindFilters />
     </div>
 </template>
 
@@ -48,7 +47,6 @@ import AppTabsBar from './AppTabsBar.vue';
 import AppStatusBar from './AppStatusBar.vue';
 import Backdrop from './Backdrop.vue';
 import ImpersonationBar from './ImpersonationBar.vue';
-import ColorBlindFilters from './ColorBlindFilters.vue';
 import TerminalManager from '@/Components/Terminal/TerminalManager.vue';
 import ProvisionProgressToast from '@/Components/UI/ProvisionProgressToast.vue';
 import DockerDeployProgressToast from '@/Components/UI/DockerDeployProgressToast.vue';

@@ -15,7 +15,7 @@ class StoreAliasApiRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'from_local_part' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9._%+\-]+$/'],
+            'from_local_part' => ['required', 'string', 'max:64', 'regex:/\A[A-Za-z0-9._%+\-]+\z/'],
             'to_address' => ['required', 'email:rfc'],
         ];
     }

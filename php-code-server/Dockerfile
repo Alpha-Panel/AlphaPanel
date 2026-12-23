@@ -33,15 +33,15 @@ RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries \
  && rm -rf /var/lib/apt/lists/*
 
 # Bump to force a fresh Apache + PHP + Node.js package install on cached builds (security releases).
-ARG PHP_PACKAGES_REFRESH=2026-11-30
+ARG PHP_PACKAGES_REFRESH=2026-12-22
 
 # Apache comes from the layer above, which this ARG does not invalidate, so a cached
 # build kept an old apache2. Upgrade it here from bookworm-security; the version check
-# fails the build instead of silently shipping a release older than 2.4.71
-# (2.4.71-1~deb12u1, fixes for upstream 2.4.71 / 2026-11-11).
+# fails the build instead of silently shipping a release older than 2.4.72
+# (2.4.72-1~deb12u1, DLA-4978-1: the 14 CVEs fixed in upstream 2.4.72 / 2026-12-09).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade apache2 apache2-bin apache2-data apache2-utils \
- && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apache2)" ge 2.4.71-1~deb12u1 \
+ && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apache2)" ge 2.4.72-1~deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 
 # 2) PHP 7.0–7.4 + core extensions
@@ -78,6 +78,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # 4) PHP 8.6 — core packages are required; extensions are installed one by one so a
 # PECL build (memcached, imagick, mongodb, http...) that sury has not published for
 # 8.6 yet is skipped instead of failing the whole image. Rebuild later to pick it up.
+# As of 2026-12-22 sury ships every package in this list for 8.6.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends php8.6-fpm php8.6-cli php8.6-common \
  && for ext in zip mysql pgsql mbstring xml gd curl intl bcmath gmp memcached redis imagick mongodb raphf http ftp; do \
@@ -85,9 +86,26 @@ RUN apt-get update \
     done \
  && rm -rf /var/lib/apt/lists/*
 
+# Fail the build instead of silently shipping a supported PHP branch older than the
+# 2026-12-17 security releases (15 CVEs, among them CVE-2026-151070 and
+# CVE-2026-128988). EOL branches (7.0-8.1) only get sury's backports under an
+# unchanged upstream version, so they cannot be checked this way. Raise the floors
+# with the next PHP security release.
+RUN set -eu; \
+    for min in 8.2.37 8.3.38 8.4.29 8.5.14 8.6.1; do \
+      pkg="php${min%.*}-fpm"; \
+      have="$(dpkg-query -W -f='${Version}' "$pkg")"; \
+      dpkg --compare-versions "$have" ge "$min" \
+        || { echo "${pkg} is ${have}, expected >= ${min}" >&2; exit 1; }; \
+      echo "${pkg} ${have} OK (>= ${min})"; \
+    done
+
 # Supervisor konfigürasyonu ve Composer
 COPY supervisor.d/ /etc/supervisor/conf.d/
-COPY --from=composer:2.10.3 /usr/bin/composer /usr/local/bin/composer
+# Composer 2.11.4 (2026-12-09) carries the security fixes of 2.11.2 to 2.11.4
+# (GHSA-jhfp-4ppm-crmm, GHSA-w6hj-6587-3jh5, GHSA-374h-4mh9-7rpm, GHSA-9hpw-685q-356f).
+# 2.10.x is affected and gets no fixes.
+COPY --from=composer:2.11.4 /usr/bin/composer /usr/local/bin/composer
 
 RUN ln -sf /usr/bin/python3 /usr/bin/python
 
@@ -124,11 +142,11 @@ RUN install -d -m 0755 -o root -g root /etc/alphapanel \
  && chown root:root /etc/alphapanel/gunicorn.conf.py \
  && chmod 0644 /etc/alphapanel/gunicorn.conf.py
 
-# Install Go from the official binary, checksum-pinned. 1.26.11 carries the stdlib
-# security fixes missing from 1.26.5 (net/http HTTP/1+HTTP/2 crashes, crypto/x509,
-# html/template...). To bump: version + sha256 from https://go.dev/dl/?mode=json.
-ARG GO_VERSION=1.26.11
-ARG GO_SHA256=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec
+# Install Go from the official binary, checksum-pinned. 1.26.12 is the 2026-12-08
+# security release (six stdlib CVEs: CVE-2026-97044, -97047, -97048, -97049, -97050,
+# -97053). To bump: version + sha256 from https://go.dev/dl/?mode=json.
+ARG GO_VERSION=1.26.12
+ARG GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
 RUN curl -fsSLo /tmp/go.tar.gz https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz \
     && echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \
     && tar -C /usr/local -xzf /tmp/go.tar.gz \
@@ -147,11 +165,11 @@ RUN set -eu; \
     apt-get install -y --no-install-recommends libatomic1; \
     rm -rf /var/lib/apt/lists/*; \
     case "$(dpkg --print-architecture)" in \
-      amd64) arch=x64;   sha=518674de2b621728a5e4486f5fb3b7d2900bb3cc4aa97969edaa463db99f9778 ;; \
-      arm64) arch=arm64; sha=80a330b35415382878df18d41afbd106ea89bfb3be0087d6608e289a14c5cc7d ;; \
+      amd64) arch=x64;   sha=1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd ;; \
+      arm64) arch=arm64; sha=445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5 ;; \
       *) echo "Unsupported architecture for Node.js" >&2; exit 1 ;; \
     esac; \
-    curl -fsSLo /tmp/node.tar.gz "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-${arch}.tar.gz"; \
+    curl -fsSLo /tmp/node.tar.gz "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-${arch}.tar.gz"; \
     echo "${sha}  /tmp/node.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
         --exclude CHANGELOG.md --exclude LICENSE --exclude README.md; \

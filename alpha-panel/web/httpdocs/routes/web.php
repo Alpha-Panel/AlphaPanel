@@ -92,7 +92,7 @@ Route::any('/mail/index.php', function (Request $request) {
 
 // OAuth authorization code flow (no auth middleware — guest-facing)
 Route::get('/oauth/authorize', [OAuthController::class, 'show'])->middleware('throttle:20,1')->name('oauth.authorize');
-Route::post('/oauth/authorize', [OAuthController::class, 'submit'])->middleware('throttle:10,1')->name('oauth.authorize.submit');
+Route::post('/oauth/authorize', [OAuthController::class, 'submit'])->middleware(['throttle:10,1', CheckLoginIp::class])->name('oauth.authorize.submit');
 Route::post('/oauth/check-user', [OAuthController::class, 'checkUser'])->middleware('throttle:10,1')->name('oauth.check-user');
 Route::post('/oauth/authorize/approve', [OAuthController::class, 'approve'])->middleware(['auth', 'throttle:10,1'])->name('oauth.authorize.approve');
 Route::post('/locale', function (Request $request) {
@@ -531,8 +531,6 @@ Route::middleware('auth')->group(function (): void {
     Route::middleware('permission:panel.backups.view')->group(function (): void {
         Route::prefix('backups')->name('backups.')->group(function (): void {
             Route::get('/', [BackupController::class, 'index'])->name('index');
-            Route::get('/connect', [BackupController::class, 'connect'])->name('connect');
-            Route::get('/callback', [BackupController::class, 'callback'])->name('callback');
             Route::get('/history', [BackupController::class, 'history'])->name('history');
             Route::get('/folders', [BackupController::class, 'folders'])->name('folders');
             Route::get('/drive-quota', [BackupController::class, 'driveQuota'])->name('drive-quota');
@@ -543,6 +541,9 @@ Route::middleware('auth')->group(function (): void {
 
     Route::middleware('permission:panel.backups.manage')->group(function (): void {
         Route::prefix('backups')->name('backups.')->group(function (): void {
+            // Connecting an account decides where every backup is uploaded to.
+            Route::get('/connect', [BackupController::class, 'connect'])->name('connect');
+            Route::get('/callback', [BackupController::class, 'callback'])->name('callback');
             Route::post('/disconnect', [BackupController::class, 'disconnect'])->name('disconnect');
             Route::post('/settings', [BackupController::class, 'updateSettings'])->name('settings');
             Route::post('/folder', [BackupController::class, 'setFolder'])->name('folder');

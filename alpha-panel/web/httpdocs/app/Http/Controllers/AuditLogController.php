@@ -128,6 +128,9 @@ class AuditLogController extends Controller
             'two_factor_disabled',
             'two_factor_recovery_codes_generated',
             'two_factor_recovery_code_used',
+            'login_ip_denied',
+            'php_fpm_pool_guard',
+            'caddy_config_rejected',
             'impersonation.start',
             'impersonation.stop',
         ]);

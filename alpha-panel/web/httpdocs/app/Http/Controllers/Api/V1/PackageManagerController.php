@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\Domain;
 use App\Services\PortainerService;
+use App\Support\TenantExec;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -25,11 +26,16 @@ class PackageManagerController extends ApiController
 
     public function npmPackages(Domain $domain, PortainerService $portainer): JsonResponse
     {
+        // Composer plugins/scripts and npm lifecycle scripts are tenant code: they
+        // run as the tenant account, never as the container's root.
+        $execUser = TenantExec::userFor($domain, request()->user());
+
         try {
             $result = $portainer->execInContainer(
                 self::PHP_CODE_SERVER_CONTAINER,
                 ['sh', '-lc', $this->buildScript($domain, 'if [ ! -f package.json ]; then echo "'.self::NO_PACKAGE_JSON_SENTINEL.'"; exit 0; fi; npm ls --depth=0 --json --all --silent || true')],
                 600,
+                $execUser,
             );
 
             $raw = trim($result->output);
@@ -66,11 +72,16 @@ class PackageManagerController extends ApiController
 
     public function composerPackages(Domain $domain, PortainerService $portainer): JsonResponse
     {
+        // Composer plugins/scripts and npm lifecycle scripts are tenant code: they
+        // run as the tenant account, never as the container's root.
+        $execUser = TenantExec::userFor($domain, request()->user());
+
         try {
             $result = $portainer->execInContainer(
                 self::PHP_CODE_SERVER_CONTAINER,
                 ['sh', '-lc', $this->buildScript($domain, 'if [ ! -f composer.json ]; then echo "'.self::NO_COMPOSER_JSON_SENTINEL.'"; exit 0; fi; composer show --format=json --no-interaction 2>/dev/null || true')],
                 600,
+                $execUser,
             );
 
             $raw = trim($result->output);
@@ -107,11 +118,16 @@ class PackageManagerController extends ApiController
 
     private function runCommand(Domain $domain, PortainerService $portainer, string $command, int $timeout): JsonResponse
     {
+        // Composer plugins/scripts and npm lifecycle scripts are tenant code: they
+        // run as the tenant account, never as the container's root.
+        $execUser = TenantExec::userFor($domain, request()->user());
+
         try {
             $result = $portainer->execInContainer(
                 self::PHP_CODE_SERVER_CONTAINER,
                 ['sh', '-lc', $this->buildScript($domain, $command)],
                 $timeout,
+                $execUser,
             );
 
             $combined = trim($result->output."\n".$result->errorOutput);

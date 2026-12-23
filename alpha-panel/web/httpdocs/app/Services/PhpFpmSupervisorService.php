@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PhpVersion;
+use App\Services\Domain\PhpFpmPoolGuard;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -122,6 +123,11 @@ class PhpFpmSupervisorService
     {
         $container = config('panel.php_code_server_container', 'php-code-server');
         $program = "php{$phpVersion->slug}-fpm";
+
+        // A restart with a pool php-fpm refuses would leave this version down.
+        if (! app(PhpFpmPoolGuard::class)->ensureLoadable($phpVersion)) {
+            throw new \RuntimeException("PHP-FPM {$phpVersion->slug} refuses its pool configuration and was not restarted. See the panel log for the pool it names.");
+        }
 
         try {
             $this->portainer->execInContainer($container, ['supervisorctl', 'restart', $program]);

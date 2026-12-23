@@ -1,12 +1,15 @@
 # syntax=docker/dockerfile:1
 
-ARG FRANKENPHP_VERSION=1.14.0
+ARG FRANKENPHP_VERSION=1.14.2
 ARG CADDY_VERSION=2.11.9
-# Stays on 8.5. FrankenPHP 1.14.0 ships PHP 8.6 images, but as of 2026-11-30 the
-# PECL releases this image installs do not build on 8.6: memcached 3.4.0 failed
-# here (XtOffsetOf/zval_dtor, removed in 8.6; fixed on its master, unreleased), and
-# redis 6.3.0 and imagick 3.8.1 still use the same removed APIs. To retry later:
-# FRANKENPHP_PHP_VERSION=8.6 in .env, then docker compose build frankenphp.
+# Stays on 8.5. FrankenPHP 1.14.x ships PHP 8.6 images (1.14.2 = PHP 8.6.1), but three
+# PECL extensions this image installs still have no stable release that builds on 8.6
+# (XtOffsetOf/zval_dtor were removed). Re-checked 2026-12-22: memcached 3.4.0 and
+# imagick 3.8.1 are still the latest releases (fixed on master only), redis has the
+# fix only in 6.4.0RC3 (pre-release), and install-php-extensions lists all three as
+# supported up to PHP 8.5. To retry later: FRANKENPHP_PHP_VERSION=8.6 in .env, then
+# docker compose build frankenphp. Expect a longer build on bookworm: for 8.6 the
+# installer compiles libavif (>= 1.0 needed by gd, bookworm has 0.11) from source.
 ARG PHP_VERSION=8.5
 FROM dunglas/frankenphp:${FRANKENPHP_VERSION}-builder-php${PHP_VERSION}-bookworm AS builder
 ARG FRANKENPHP_VERSION
@@ -27,7 +30,9 @@ RUN git clone --depth=1 --branch v${FRANKENPHP_VERSION} https://github.com/php/f
 
 # Build: Caddy + FrankenPHP. Plugins are pinned so a new upstream release
 # (e.g. mercure/caddy requiring a newer Go than the builder ships) can't
-# silently break or change the build.
+# silently break or change the build. mercure/caddy and vulcain/caddy follow what
+# frankenphp/caddy's go.mod requires for this FRANKENPHP_VERSION: Go selects the
+# higher of the two versions, so an older pin here is silently overridden.
 RUN CGO_ENABLED=1 \
     XCADDY_SETCAP=1 \
     XCADDY_GO_BUILD_FLAGS="-ldflags='-w -s' -tags=nobadger,nomysql,nopgx" \
@@ -38,8 +43,8 @@ RUN CGO_ENABLED=1 \
         --with github.com/dunglas/frankenphp=/src/frankenphp \
         --with github.com/dunglas/frankenphp/caddy=/src/frankenphp/caddy \
         --with github.com/dunglas/caddy-cbrotli@v1.0.1 \
-        --with github.com/dunglas/mercure/caddy@v1.1.4 \
-        --with github.com/dunglas/vulcain/caddy@v1.4.5 \
+        --with github.com/dunglas/mercure/caddy@v1.1.9 \
+        --with github.com/dunglas/vulcain/caddy@v1.4.6 \
         --with github.com/caddy-dns/cloudflare@v0.2.4 \
         --with github.com/WeidiDeng/caddy-cloudflare-ip@v0.0.0-20231130002422-f53b62aa13cb \
         --with github.com/Javex/caddy-fail2ban@v0.0.0-20250425042450-c4139952edef \
@@ -84,7 +89,10 @@ RUN install-php-extensions \
         ftp \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=composer:2.10.3 /usr/bin/composer /usr/local/bin/composer
+# Composer 2.11.4 (2026-12-09) carries the security fixes of 2.11.2 to 2.11.4
+# (GHSA-jhfp-4ppm-crmm, GHSA-w6hj-6587-3jh5, GHSA-374h-4mh9-7rpm, GHSA-9hpw-685q-356f).
+# 2.10.x is affected and gets no fixes.
+COPY --from=composer:2.11.4 /usr/bin/composer /usr/local/bin/composer
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -115,8 +123,8 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends docker-ce-cli vim openssh-client git default-mysql-client postgresql-client-18 \
  && rm -rf /var/lib/apt/lists/*
 
-# Node.js 26 LTS from the official nodejs.org archive, checksum-pinned. 26.13.1 is
-# the 2026-11-11 security release (HTTP/2, Brotli, undici). To bump: change the
+# Node.js 26 LTS from the official nodejs.org archive, checksum-pinned. 26.15.1 is
+# the 2026-12-17 security release (CVE-2026-143945, JSON.parse). To bump: change the
 # version in the URL and both hashes from https://nodejs.org/dist/vX.Y.Z/SHASUMS256.txt.
 # The same block lives in php-code-server/Dockerfile; keep them identical.
 # libatomic1: the official binary links libatomic.so.1 and a tarball brings no
@@ -126,11 +134,11 @@ RUN set -eu; \
     apt-get install -y --no-install-recommends libatomic1; \
     rm -rf /var/lib/apt/lists/*; \
     case "$(dpkg --print-architecture)" in \
-      amd64) arch=x64;   sha=518674de2b621728a5e4486f5fb3b7d2900bb3cc4aa97969edaa463db99f9778 ;; \
-      arm64) arch=arm64; sha=80a330b35415382878df18d41afbd106ea89bfb3be0087d6608e289a14c5cc7d ;; \
+      amd64) arch=x64;   sha=1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd ;; \
+      arm64) arch=arm64; sha=445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5 ;; \
       *) echo "Unsupported architecture for Node.js" >&2; exit 1 ;; \
     esac; \
-    curl -fsSLo /tmp/node.tar.gz "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-${arch}.tar.gz"; \
+    curl -fsSLo /tmp/node.tar.gz "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-${arch}.tar.gz"; \
     echo "${sha}  /tmp/node.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
         --exclude CHANGELOG.md --exclude LICENSE --exclude README.md; \

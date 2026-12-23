@@ -19,6 +19,7 @@ use App\Models\Domain;
 use App\Models\PhpVersion;
 use App\Models\User;
 use App\Notifications\DomainNotification;
+use App\Rules\FtpUsername;
 use App\Services\CloudflareDnsService;
 use App\Services\Domain\DomainFormOptionsService;
 use App\Services\DomainConfigService;
@@ -35,6 +36,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -168,6 +170,12 @@ class DomainController extends Controller
         $oldPhpVersionId = $domain->php_version_id;
         $oldPhpVersion = $domain->phpVersion;
         $validated = $request->validated();
+
+        // Changed by administrators only. The request turns down a different
+        // value; an empty one is not a way to clear what an administrator stored.
+        if (! $request->user()->isAdmin()) {
+            unset($validated['bypass_reverse_proxy'], $validated['custom_caddy_directives']);
+        }
 
         if ($domain->parent_domain_id !== null) {
             $inheritedOwnerId = $domain->parentDomain()->value('owner_user_id') ?? $domain->owner_user_id;
@@ -306,12 +314,21 @@ class DomainController extends Controller
     {
         $this->authorize('manageFtp', $domain);
 
+        $domain->load('ftpUser');
+
+        // The username becomes a Linux account inside the PHP containers and the
+        // identity of everything the tenant runs there. An unchanged legacy name
+        // stays accepted so its password can still be updated.
         $validated = $request->validate([
-            'ftp_username' => ['nullable', 'string', 'max:32', 'alpha_dash'],
+            'ftp_username' => [
+                'nullable',
+                'string',
+                'max:32',
+                new FtpUsername(except: $domain->ftpUser?->username),
+                Rule::unique('ftp_users', 'username')->ignore($domain->ftpUser?->id),
+            ],
             'ftp_password' => ['required', 'string', 'min:8', 'max:128'],
         ]);
-
-        $domain->load('ftpUser');
 
         if ($domain->ftpUser) {
             $ftpUserService->updateUser(
@@ -321,7 +338,7 @@ class DomainController extends Controller
             );
             $message = __('FTP password updated successfully.');
         } else {
-            $username = $validated['ftp_username'] ?? str_replace('.', '', $domain->fqdn);
+            $username = $validated['ftp_username'] ?? $ftpUserService->suggestUsername($domain->fqdn);
             $ftpUserService->addUser($domain, $username, $validated['ftp_password']);
             $message = __('FTP user created successfully.');
         }

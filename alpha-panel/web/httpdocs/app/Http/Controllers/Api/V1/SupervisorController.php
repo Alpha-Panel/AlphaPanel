@@ -12,6 +12,7 @@ use App\Services\FrankenphpWorkerService;
 use App\Services\LaravelPackageDetector;
 use App\Services\PortainerService;
 use App\Services\SupervisorConfigService;
+use App\Support\TenantExec;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -79,6 +80,10 @@ class SupervisorController extends ApiController
         $type = SupervisorType::from($validated['type']);
 
         if ($validated['enabled']) {
+            // A supervisor program runs the site's own code: as the tenant account,
+            // or as root only when a panel admin asks for it.
+            TenantExec::userFor($domain, $request->user());
+
             if (! $packageDetector->isLaravel($domain)) {
                 return response()->json([
                     'status' => 'error',
@@ -198,15 +203,18 @@ class SupervisorController extends ApiController
     {
         $this->authorize('manageSupervisor', $domain);
 
-        $container = $domain->type === DomainType::ApacheReverseProxy
+        $container = in_array($domain->type, [DomainType::ApacheReverseProxy, DomainType::CaddyFastCgi], true)
             ? 'php-code-server'
             : 'frankenphp';
+
+        $execUser = TenantExec::userFor($domain, $request->user());
 
         try {
             $result = $portainer->execInContainer(
                 $container,
                 ['sh', '-lc', $this->buildAppCommandScript($domain, 'php artisan optimize:clear && php artisan optimize')],
                 300,
+                $execUser,
             );
 
             if (! $result->isSuccessful()) {
@@ -249,11 +257,11 @@ class SupervisorController extends ApiController
             $command .= ' '.escapeshellarg($parts[$i]);
         }
 
-        $container = $domain->type === DomainType::ApacheReverseProxy
+        $container = in_array($domain->type, [DomainType::ApacheReverseProxy, DomainType::CaddyFastCgi], true)
             ? 'php-code-server'
             : 'frankenphp';
 
-        $execUser = $domain->ftpUser?->username;
+        $execUser = TenantExec::userFor($domain, $request->user());
 
         try {
             $result = $portainer->execInContainer(
@@ -302,7 +310,8 @@ class SupervisorController extends ApiController
 
     private function buildAppCommandScript(Domain $domain, string $command): string
     {
-        $appDir = escapeshellarg('/var/www/vhosts/'.$domain->getApexDomain().'/httpdocs');
+        // The domain's own tree: a subdomain has its own httpdocs under the parent.
+        $appDir = escapeshellarg($domain->getBasePath().'/httpdocs');
 
         return <<<SH
 export COLUMNS=220

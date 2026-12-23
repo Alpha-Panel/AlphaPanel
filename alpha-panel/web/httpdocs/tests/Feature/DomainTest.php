@@ -13,6 +13,7 @@ use Database\Seeders\PhpVersionSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Mockery\MockInterface;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class DomainTest extends TestCase
@@ -219,6 +220,7 @@ class DomainTest extends TestCase
     public function test_legacy_domain_requires_php_version_id(): void
     {
         $owner = User::factory()->create();
+        $owner->givePermissionTo(Permission::findOrCreate('panel.domains.create', 'web'));
 
         $response = $this->actingAs($owner)->post(route('domains.store'), [
             'fqdn' => 'needs-php.com',

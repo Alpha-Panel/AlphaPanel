@@ -27,7 +27,7 @@ class StoreDomainIpRuleRequest extends FormRequest
                 'required',
                 'string',
                 'max:45',
-                'regex:/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/',
+                'regex:/\A(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?\z/',
                 Rule::unique('domain_ip_rules')
                     ->where('domain_id', $this->route('domain')->id)
                     ->where('path', $this->input('path', '')),
@@ -37,7 +37,7 @@ class StoreDomainIpRuleRequest extends FormRequest
                 'string',
                 'max:255',
                 function (string $attribute, mixed $value, \Closure $fail): void {
-                    if ($value !== '' && ! preg_match('/^\/[a-zA-Z0-9\/_\-.*]+$/', $value)) {
+                    if ($value !== '' && ! preg_match('/\A\/[a-zA-Z0-9\/_\-.*]+\z/', $value)) {
                         $fail(__('Path must start with / and may contain letters, numbers, slashes, dashes, underscores, dots, and wildcards.'));
                     }
                 },

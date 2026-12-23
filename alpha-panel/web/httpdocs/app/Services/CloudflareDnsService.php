@@ -89,6 +89,19 @@ class CloudflareDnsService implements DnsProviderContract
     }
 
     /**
+     * Whether the account already holds a zone of this name. Unlike
+     * getZoneSummary() a failed call is not read as "no such zone".
+     *
+     * @throws CloudflareException
+     */
+    public function zoneExists(string $domainName): bool
+    {
+        $response = $this->client->get('zones', ['name' => $domainName]);
+
+        return ! empty($response['result'] ?? []);
+    }
+
+    /**
      * List all DNS records for a zone.
      *
      * @return array<int, object>
@@ -156,6 +169,7 @@ class CloudflareDnsService implements DnsProviderContract
      */
     public function updateRecord(string $zoneId, string $recordId, array $data): \stdClass
     {
+        $recordId = $this->identifier($recordId);
         $response = $this->client->put("zones/{$zoneId}/dns_records/{$recordId}", $data);
 
         return json_decode(json_encode($response['result'] ?? []));
@@ -167,6 +181,7 @@ class CloudflareDnsService implements DnsProviderContract
     public function deleteRecord(string $zoneId, string $recordId): bool
     {
         try {
+            $recordId = $this->identifier($recordId);
             $this->client->delete("zones/{$zoneId}/dns_records/{$recordId}");
 
             return true;
@@ -188,6 +203,7 @@ class CloudflareDnsService implements DnsProviderContract
      */
     public function getRecordDetails(string $zoneId, string $recordId): ?object
     {
+        $recordId = $this->identifier($recordId);
         $response = $this->client->get("zones/{$zoneId}/dns_records/{$recordId}");
         $result = $response['result'] ?? null;
 
@@ -370,6 +386,7 @@ class CloudflareDnsService implements DnsProviderContract
     public function getZoneSetting(string $zoneId, string $setting): ?array
     {
         try {
+            $setting = $this->settingName($setting);
             $response = $this->client->get("zones/{$zoneId}/settings/{$setting}");
             $result = $response['result'] ?? null;
 
@@ -410,6 +427,7 @@ class CloudflareDnsService implements DnsProviderContract
     public function updateZoneSetting(string $zoneId, string $setting, mixed $value): ?array
     {
         try {
+            $setting = $this->settingName($setting);
             $response = $this->client->patch("zones/{$zoneId}/settings/{$setting}", [
                 'value' => $value,
             ]);
@@ -602,6 +620,7 @@ class CloudflareDnsService implements DnsProviderContract
                 return false;
             }
 
+            $ruleId = $this->identifier($ruleId);
             $this->client->delete("zones/{$zoneId}/rulesets/{$rulesetId}/rules/{$ruleId}");
 
             return true;
@@ -632,6 +651,37 @@ class CloudflareDnsService implements DnsProviderContract
             'account' => ['id' => $this->resolveAccountId()],
             'type' => 'full',
         ]);
+    }
+
+    /**
+     * The id of a DNS record or of a rule, as Cloudflare gives it out.
+     *
+     * The id becomes one segment of the path of the call. Anything else, such as
+     * "../../<other zone>/dns_records/<id>", would address another object.
+     *
+     * @throws CloudflareException
+     */
+    private function identifier(string $id): string
+    {
+        if (preg_match('/\A[a-f0-9]{32}\z/i', $id) !== 1) {
+            throw new CloudflareException('Not a valid Cloudflare id.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * The name of a zone setting, which is one segment of the path as well.
+     *
+     * @throws CloudflareException
+     */
+    private function settingName(string $setting): string
+    {
+        if (preg_match('/\A[a-z0-9_]{1,64}\z/', $setting) !== 1) {
+            throw new CloudflareException('Not a valid Cloudflare setting.');
+        }
+
+        return $setting;
     }
 
     /**

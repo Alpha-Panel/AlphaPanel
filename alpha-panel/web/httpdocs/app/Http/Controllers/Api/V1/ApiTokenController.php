@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Models\ApiTokenIpRule;
+use App\Models\RefreshToken;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,6 +45,7 @@ class ApiTokenController extends ApiController
     public function store(Request $request): JsonResponse
     {
         $this->ensureAdmin($request);
+        $this->ensureFullAccess($request);
 
         $validated = $request->validate([
             'name' => 'required|string|max:100',
@@ -73,8 +75,13 @@ class ApiTokenController extends ApiController
     public function destroy(Request $request, int $tokenId): Response
     {
         $this->ensureAdmin($request);
+        $this->ensureFullAccess($request);
 
         $token = PersonalAccessToken::findOrFail($tokenId);
+
+        // A token from a sign-in belongs to a refresh token that would mint the
+        // next one right away: end that whole chain together with it.
+        RefreshToken::where('personal_access_token_id', $token->id)->first()?->revokeFamily();
         $token->delete();
 
         return response()->noContent();
@@ -93,12 +100,13 @@ class ApiTokenController extends ApiController
     public function storeIpRule(Request $request, int $tokenId): JsonResponse
     {
         $this->ensureAdmin($request);
+        $this->ensureFullAccess($request);
 
         $token = PersonalAccessToken::findOrFail($tokenId);
 
         $validated = $request->validate([
             'ip_cidr' => ['required', 'string', 'max:50', function (string $attr, mixed $value, \Closure $fail): void {
-                if (! preg_match('/^[\d.:a-fA-F\/]+$/', (string) $value)) {
+                if (! preg_match('/\A[\d.:a-fA-F\/]+\z/', (string) $value)) {
                     $fail('Invalid CIDR format.');
                 }
             }],
@@ -117,6 +125,7 @@ class ApiTokenController extends ApiController
     public function destroyIpRule(Request $request, int $tokenId, ApiTokenIpRule $rule): Response
     {
         $this->ensureAdmin($request);
+        $this->ensureFullAccess($request);
         abort_unless($rule->personal_access_token_id === $tokenId, 404);
 
         $rule->delete();
@@ -129,5 +138,15 @@ class ApiTokenController extends ApiController
         if (! $request->user()->isAdmin()) {
             abort(403);
         }
+    }
+
+    /**
+     * Creating, deleting and unrestricting tokens takes the browser session or
+     * a full-access token. A token limited to some abilities could otherwise
+     * mint an unlimited one, or one that outlives its own revocation.
+     */
+    private function ensureFullAccess(Request $request): void
+    {
+        abort_unless($request->user()->tokenCan('*'), 403, __('This action needs a full-access token.'));
     }
 }

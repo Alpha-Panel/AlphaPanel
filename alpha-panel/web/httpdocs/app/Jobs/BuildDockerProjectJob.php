@@ -56,6 +56,11 @@ class BuildDockerProjectJob implements ShouldQueue
                 $project->update(['portainer_stack_id' => $result['Id']]);
             }
 
+            // Portainer 2.45 answers the calls above before the stack is deployed. Wait
+            // for the outcome, so that a failed deployment fails this job and the
+            // containers exist before they are connected to the network below.
+            $portainer->waitForStackDeployment($project->portainer_stack_id);
+
             // Give containers a moment to start
             $this->progress(70, __('Connecting containers to network...'));
             sleep(3);

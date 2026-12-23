@@ -5,9 +5,16 @@ namespace App\Services\Portainer;
 use App\Exceptions\PortainerException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 
 class PortainerContainerClient
 {
+    /** Stack.Status in the Portainer API while a deployment is running. */
+    private const STACK_STATUS_DEPLOYING = 3;
+
+    /** Stack.Status in the Portainer API after a failed deployment. */
+    private const STACK_STATUS_ERROR = 4;
+
     public function __construct(
         private PortainerHttpClient $http,
         private PortainerImageClient $images,
@@ -71,12 +78,13 @@ class PortainerContainerClient
      */
     public function resolveContainerId(string $containerIdOrName): string
     {
-        if (preg_match('/^[a-f0-9]{12,64}$/', $containerIdOrName)) {
+        if (preg_match('/\A[a-f0-9]{12,64}\z/', $containerIdOrName)) {
             return $containerIdOrName;
         }
 
         // Use docker-socket-proxy directly for faster, more reliable resolution
-        $response = Http::connectTimeout(5)->timeout(10)
+        $response = Http::withOptions(PortainerHttpClient::directDockerOptions())
+            ->connectTimeout(5)->timeout(10)
             ->get($this->http->directDockerApiUrl('/containers/json'), [
                 'filters' => json_encode(['name' => [self::exactNameFilter($containerIdOrName)]]),
             ]);
@@ -384,6 +392,9 @@ class PortainerContainerClient
     /**
      * Create a Portainer compose stack from a YAML string.
      *
+     * Portainer 2.45 answers before the stack is deployed. Follow up with
+     * waitForStackDeployment() to learn the outcome.
+     *
      * @return array<string, mixed>
      */
     public function createStack(string $name, string $composeContent): array
@@ -408,6 +419,9 @@ class PortainerContainerClient
 
     /**
      * Update an existing Portainer stack.
+     *
+     * Portainer 2.45 answers before the stack is redeployed. Follow up with
+     * waitForStackDeployment() to learn the outcome.
      *
      * @return array<string, mixed>
      */
@@ -474,6 +488,61 @@ class PortainerContainerClient
 
         if (! $response->successful()) {
             throw new PortainerException("Failed to stop stack {$stackId}: {$response->status()} {$response->body()}");
+        }
+    }
+
+    /**
+     * Wait until Portainer has finished deploying a stack.
+     *
+     * Portainer 2.39 answered the create and update calls once the stack was deployed.
+     * Portainer 2.45 answers at once with Status 3 (deploying) and reports the outcome
+     * on the stack: Status 4 (error) has the reason in the last DeploymentStatus entry.
+     * A stack that is not deploying returns on the first read, so this works against
+     * both versions.
+     *
+     * @return array<string, mixed> The stack after the deployment.
+     *
+     * @throws PortainerException When the deployment failed or did not finish in time.
+     */
+    public function waitForStackDeployment(int $stackId, int $timeoutSeconds = 480): array
+    {
+        $deadline = time() + $timeoutSeconds;
+
+        while (true) {
+            $response = $this->http->request()
+                ->get($this->http->portainerApiUrl("/api/stacks/{$stackId}"));
+
+            if (! $response->successful()) {
+                throw new PortainerException("Failed to read stack {$stackId}: {$response->status()} {$response->body()}");
+            }
+
+            $stack = $response->json();
+
+            if (! is_array($stack)) {
+                throw new PortainerException("Failed to read stack {$stackId}: unexpected answer {$response->body()}");
+            }
+
+            $status = (int) ($stack['Status'] ?? 0);
+
+            if ($status === self::STACK_STATUS_ERROR) {
+                $steps = $stack['DeploymentStatus'] ?? null;
+                $last = is_array($steps) ? end($steps) : null;
+                $reason = is_array($last) ? (string) ($last['Message'] ?? '') : '';
+
+                throw new PortainerException(
+                    "Deployment of stack {$stackId} failed: ".($reason !== '' ? $reason : 'Portainer gave no reason.')
+                );
+            }
+
+            if ($status !== self::STACK_STATUS_DEPLOYING) {
+                return $stack;
+            }
+
+            if (time() >= $deadline) {
+                throw new PortainerException("Stack {$stackId} is still deploying after {$timeoutSeconds} seconds.");
+            }
+
+            Sleep::for(2)->seconds();
         }
     }
 

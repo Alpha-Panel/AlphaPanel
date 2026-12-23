@@ -9,6 +9,7 @@ use App\Http\Requests\Mail\StoreMailboxRequest;
 use App\Http\Requests\Mail\UpdateMailboxRequest;
 use App\Models\AuditLog;
 use App\Models\Domain;
+use App\Rules\MailLocalPart;
 use App\Services\Mail\Exceptions\MailHostingDisabledException;
 use App\Services\Mail\Exceptions\MailProviderException;
 use App\Services\Mail\Exceptions\MailProviderUnavailableException;
@@ -255,6 +256,15 @@ class MailboxController extends Controller
      *   - Referer URL like /mail/domains/500/mailboxes/info
      */
     private function resolveLocalPartFromRequest(Request $request): string
+    {
+        $candidate = $this->localPartCandidate($request);
+
+        // The value names the mailbox the mail server is asked to change, so
+        // anything but a plain local part counts as "not given".
+        return MailLocalPart::matches($candidate) ? $candidate : '';
+    }
+
+    private function localPartCandidate(Request $request): string
     {
         // Named keys — covers proper Ziggy fallback (?local=info) and any
         // body field that ships the mailbox identifier.

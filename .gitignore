@@ -252,3 +252,6 @@ UPGRADE.md
 alpha-panel/web/mobile/
 # Multi-server manager (AlphaCenter) — planning + development, kept local
 alpha-panel/web/AlphaCenter/
+
+# Written on a server by scripts/upgrade/: database dumps, a copy of .env, run logs
+/upgrade-backups/

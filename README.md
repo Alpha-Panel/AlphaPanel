@@ -412,7 +412,7 @@ docker compose logs -f alpha_panel_web
 
 - **`php-code-server` container runs as `root`** to allow the in-browser code editor full filesystem access across hosted vhosts. This is a development/admin convenience and a deliberate trade-off — keep it gated behind the panel auth layer (`code-server.${BASE_DOMAIN}`), do not expose its port publicly, and consider disabling the service in environments where untrusted operators have panel access.
 - **Terminal access** (`/terminal/*` routes) requires `panel.terminal.access` permission and is admin-only for host containers / SSH bridges. Domain terminals require domain ownership.
-- **Trusted proxies**: The panel defaults to trusting Docker bridge CIDRs (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`). If you front the panel with an additional reverse proxy or a CDN, override `TRUSTED_PROXIES` in `.env` to match exactly the upstream IPs — overly permissive trust enables `X-Forwarded-For` spoofing.
+- **Trusted proxies**: The panel believes `X-Forwarded-*` headers from no one by default, because browsers reach it directly on port 8443. If you front the panel with a reverse proxy or a CDN, list exactly that proxy's addresses in `PANEL_TRUSTED_PROXIES` in the panel's `.env` (`alpha-panel/web/httpdocs/.env`, comma separated IPs or CIDRs). Do not list a whole private range: hosted sites run on the same Docker network, and whoever connects from a listed address can state any client address, which defeats the login IP filter, API token IP rules and rate limits.
 
 ---
 

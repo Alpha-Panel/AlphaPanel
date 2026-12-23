@@ -7,6 +7,7 @@ use App\Models\DomainCronJob;
 use App\Models\DomainCronJobLog;
 use App\Models\User;
 use App\Services\PortainerService;
+use App\Support\TenantExec;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -62,7 +63,13 @@ class ExecuteDomainCronJob implements ShouldQueue
 
             // Run as the domain's FTP user for filesystem isolation.
             // Subdomains have no FtpUser of their own; they inherit the parent's.
-            $execUser = $domain->getEffectiveFtpUsername();
+            $execUser = TenantExec::accountOf($domain);
+
+            // No tenant account means the container's root: only for a job that a
+            // panel admin created.
+            if ($execUser === null && ! $creator?->isAdmin()) {
+                throw new \RuntimeException('This domain has no FTP user. Create one first: its cron jobs must not run as root.');
+            }
 
             // Select container based on domain type:
             // - Apache/legacy + FastCGI sites → php-code-server (multi-PHP, FPM pools there)

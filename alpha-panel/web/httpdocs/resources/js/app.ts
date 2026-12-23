@@ -10,6 +10,7 @@ import tooltip from '@/Directives/tooltip';
 import { initializeColorBlindMode } from '@/Composables/useColorBlindMode';
 import { installAppTabs } from '@/Composables/useAppTabs';
 import AppTabsHost from '@/Components/Layout/AppTabsHost.vue';
+import ColorBlindFilters from '@/Components/Layout/ColorBlindFilters.vue';
 
 initializeColorBlindMode();
 
@@ -49,7 +50,8 @@ createInertiaApp({
             import.meta.glob<DefineComponent>('./Pages/**/*.vue'),
         ),
     setup({ el, App, props, plugin }) {
-        const app = createApp({ render: () => [h(App, props), h(AppTabsHost)] });
+        // Filters live beside the page: every layout (auth pages too) needs them, and they must survive page visits.
+        const app = createApp({ render: () => [h(App, props), h(AppTabsHost), h(ColorBlindFilters)] });
 
         app.use(plugin);
         app.use(ZiggyVue);

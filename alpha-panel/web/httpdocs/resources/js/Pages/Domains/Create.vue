@@ -13,9 +13,9 @@
                     <form @submit.prevent="submit" class="space-y-5">
                         <FormField :label="t('Domain Mode')" required>
                             <select v-model="form.mode" class="form-input">
-                                <option value="main">{{ t('Main Domain') }}</option>
+                                <option v-if="canCreateDomains" value="main">{{ t('Main Domain') }}</option>
                                 <option value="subdomain">{{ t('Subdomain') }}</option>
-                                <option value="addon">{{ t('Addon Domain') }}</option>
+                                <option v-if="canCreateDomains" value="addon">{{ t('Addon Domain') }}</option>
                                 <option value="wildcard_subdomain">{{ t('Wildcard Subdomain') }}</option>
                                 <option
                                     v-if="isAdmin"
@@ -278,12 +278,13 @@ const props = defineProps<{
     linkableDomains: Array<{id: number, fqdn: string, mode: string, root_path: string|null}>;
 }>();
 const { t } = useI18n();
-const { isAdmin } = useCan();
+const { isAdmin, can } = useCan();
+const canCreateDomains = can('panel.domains.create');
 
 const form = useForm({
     fqdn: '',
     type: 'caddy_web_server',
-    mode: 'main' as string,
+    mode: (canCreateDomains ? 'main' : 'subdomain') as string,
     parent_domain_id: null as number | null,
     linked_domain_id: null as number | null,
     inherit_linked_root_path: true,

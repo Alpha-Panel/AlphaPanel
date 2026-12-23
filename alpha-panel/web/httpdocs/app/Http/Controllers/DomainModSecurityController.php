@@ -11,6 +11,7 @@ use App\Services\WafLogService;
 use App\Services\WafRulesService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,18 +45,47 @@ class DomainModSecurityController extends Controller
             ? 'detection_only'
             : 'active';
 
+        $isAdmin = $request->user()->isAdmin();
+        $previous = $domain->only([
+            'modsecurity_enabled',
+            'modsecurity_mode',
+            'modsecurity_ip_allowlist',
+            'modsecurity_ip_blocklist',
+            'modsecurity_disabled_rule_ids',
+            'modsecurity_custom_rules',
+        ]);
+
         $domain->update([
             'modsecurity_enabled' => $enabled,
             'modsecurity_mode' => $enabled ? $mode : null,
             'modsecurity_ip_allowlist' => $enabled ? array_values(array_unique($validated['modsecurity_ip_allowlist'] ?? [])) : [],
             'modsecurity_ip_blocklist' => $enabled ? array_values(array_unique($validated['modsecurity_ip_blocklist'] ?? [])) : [],
             'modsecurity_disabled_rule_ids' => $enabled ? array_values(array_unique(array_map('intval', $validated['modsecurity_disabled_rule_ids'] ?? []))) : [],
-            'modsecurity_custom_rules' => $enabled ? trim((string) ($validated['modsecurity_custom_rules'] ?? '')) : null,
+            // Written by panel admins only; switching the WAF off as anyone else
+            // must not throw away the rules an admin wrote.
+            'modsecurity_custom_rules' => match (true) {
+                ! $isAdmin => $domain->modsecurity_custom_rules,
+                $enabled => trim((string) ($validated['modsecurity_custom_rules'] ?? '')),
+                default => null,
+            },
         ]);
 
         $wafRules->renderGlobalRules();
         $wafRules->renderDomainRules($domain);
-        $reloadService->reloadCaddy();
+
+        // A rule Coraza cannot load (a typo, an id that is already taken) fails
+        // the whole configuration. The running server keeps the old one, but the
+        // next start would not come up, so the change is taken back.
+        if ($reloadService->reloadCaddy() === false && ($error = $reloadService->lastCaddyConfigError()) !== null) {
+            $domain->update($previous);
+            $wafRules->renderDomainRules($domain);
+
+            throw ValidationException::withMessages([
+                'modsecurity_custom_rules' => [$isAdmin
+                    ? __('Caddy rejected the WAF configuration, so the previous settings were kept: :error', ['error' => $error])
+                    : __('Caddy rejected the WAF configuration, so the previous settings were kept. The cause is in the panel log.')],
+            ]);
+        }
 
         if ($domain->wasChanged(['modsecurity_enabled', 'modsecurity_mode'])) {
             ProvisionDomainJob::dispatch(

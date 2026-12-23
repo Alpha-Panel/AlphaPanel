@@ -15,7 +15,7 @@ class StoreMailboxApiRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'local_part' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9._%+\-]+$/'],
+            'local_part' => ['required', 'string', 'max:64', 'regex:/\A[A-Za-z0-9._%+\-]+\z/'],
             'password' => ['required', 'string', 'min:8', 'max:255'],
             'display_name' => ['nullable', 'string', 'max:120'],
             'quota_bytes' => ['nullable', 'integer', 'min:0'],

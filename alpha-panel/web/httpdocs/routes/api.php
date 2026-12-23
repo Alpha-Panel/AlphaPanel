@@ -65,17 +65,18 @@ use App\Http\Controllers\Settings\WebhookWebController;
 use App\Http\Controllers\UserController as AccountWebController;
 use App\Http\Controllers\VhostFileManagerController;
 use App\Http\Controllers\WebAuthnController;
+use App\Http\Middleware\CheckLoginIp;
 use Illuminate\Support\Facades\Route;
 
 // ── Auth (no token required) ─────────────────────────────────────────────
 Route::prefix('auth')->group(function (): void {
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware(['throttle:5,1', CheckLoginIp::class]);
     Route::post('/refresh', [AuthController::class, 'refresh'])->middleware('throttle:10,1');
     Route::post('/token', [AuthController::class, 'token'])->middleware('throttle:5,1');
     Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 });
 
-Route::middleware(['auth:sanctum', 'api.token.ip', 'idempotency'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'api.second-factor', 'api.token.ip', 'idempotency'])->group(function (): void {
 
     // ── Handshake ──────────────────────────────────────────────────────────
     Route::post('/handshake/webhook', [HandshakeController::class, 'registerWebhook']);

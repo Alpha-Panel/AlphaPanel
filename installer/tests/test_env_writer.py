@@ -45,6 +45,7 @@ def form_and_secrets():
         "crowdsec_firewall_bouncer_key": "cs-fw",
         "crowdsec_dashboard_api_key": "cs-dash",
         "update_agent_secret": "update-secret",
+        "portainer_agent_secret": "agent-secret",
         "reverb_app_id": "abcd",
         "reverb_app_key": "reverbkey",
         "reverb_app_secret": "reverbsecret",
@@ -75,6 +76,15 @@ def test_write_root_env_includes_expected_keys(tmp_path: Path, form_and_secrets)
         'POWERDNS_DB_PASSWORD="pdnsdbpass"',
     ]:
         assert expected in content, f"missing in root .env: {expected}"
+
+
+def test_write_root_env_sets_the_portainer_agent_secret(tmp_path: Path, form_and_secrets):
+    """docker-compose.yaml hands this one variable to portainer and portainer_agent."""
+    form, secrets = form_and_secrets
+    path = tmp_path / ".env"
+    write_root_env(path, form=form, secrets=secrets)
+
+    assert "PORTAINER_AGENT_SECRET=agent-secret\n" in path.read_text()
 
 
 def test_write_root_env_has_no_duplicate_keys(tmp_path: Path, form_and_secrets):

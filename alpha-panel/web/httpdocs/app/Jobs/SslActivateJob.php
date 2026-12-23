@@ -183,7 +183,7 @@ class SslActivateJob implements ShouldQueue
 
             // Certificate obtained successfully — store and activate
             $this->progress($domain, 85, __('Certificate obtained, storing and activating...'));
-            $this->storeCertAndActivate($domain, $result, $sslMethod, $configService, $reloadService);
+            $storeError = $this->storeCertAndActivate($domain, $result, $sslMethod, $configService, $reloadService);
 
             // Delete ACME challenge DNS records now that the certificate is fully
             // stored on disk and Caddy has reloaded. Doing it here (not inside
@@ -191,12 +191,24 @@ class SslActivateJob implements ShouldQueue
             // visible to LE's resolvers throughout the entire finalization phase.
             $result->runCleanup();
 
+            // The certificate was issued, but storing it or writing the site's
+            // configuration failed: that is not an activated certificate.
+            if ($storeError !== null) {
+                throw new \RuntimeException($storeError);
+            }
+
+            // The certificate is stored, but a web server that refused its
+            // configuration was not restarted and still serves the old one.
+            $notInUse = $reloadService->lastCaddyConfigError() !== null;
+
             $domain->owner?->notify(new DomainNotification(
-                level: 'success',
+                level: $notInUse ? 'info' : 'success',
                 title: $this->isRenewal ? __('SSL Certificate Renewed') : __('SSL Certificate Activated'),
-                body: $this->isRenewal
-                    ? __('SSL certificate renewed successfully for :fqdn.', ['fqdn' => $fqdn])
-                    : __('SSL certificate activated successfully for :fqdn.', ['fqdn' => $fqdn]),
+                body: match (true) {
+                    $notInUse => __('The SSL certificate for :fqdn was stored, but the web server refused its configuration and was not restarted, so the certificate is not in use yet. An administrator finds the reason in the audit log.', ['fqdn' => $fqdn]),
+                    $this->isRenewal => __('SSL certificate renewed successfully for :fqdn.', ['fqdn' => $fqdn]),
+                    default => __('SSL certificate activated successfully for :fqdn.', ['fqdn' => $fqdn]),
+                },
                 domainId: $domain->id,
                 url: route('domains.show', $domain),
                 icon: $this->isRenewal ? 'bx bx-refresh' : 'bx bx-lock-alt',
@@ -208,12 +220,16 @@ class SslActivateJob implements ShouldQueue
                 'user_id' => $this->triggeredBy,
                 'action' => 'ssl_activated',
                 'domain_id' => $domain->id,
-                'summary' => "SSL certificate activated successfully for {$fqdn}.",
+                'summary' => $notInUse
+                    ? "SSL certificate stored for {$fqdn}, but not in use yet: the web server refused its configuration and was not restarted."
+                    : "SSL certificate activated successfully for {$fqdn}.",
                 'ip_address' => $this->actorIpAddress,
                 'port' => $this->actorPort,
             ]);
 
-            $this->progress($domain, 100, __('SSL certificate activated successfully.'), 'completed');
+            $this->progress($domain, 100, $notInUse
+                ? __('Certificate stored, but the web server was not restarted.')
+                : __('SSL certificate activated successfully.'), 'completed');
             Log::info("SSL certificate activated for {$fqdn}.");
         } catch (\Throwable $e) {
             Log::error("SSL activation failed for {$fqdn}: {$e->getMessage()}");
@@ -256,7 +272,7 @@ class SslActivateJob implements ShouldQueue
         SslMethod $sslMethod,
         DomainConfigService $configService,
         ReloadService $reloadService,
-    ): void {
+    ): ?string {
         $sslCertService = app(SslCertificateService::class);
 
         $type = match ($sslMethod) {
@@ -328,8 +344,12 @@ class SslActivateJob implements ShouldQueue
             // manual restart.
             $reloadService->restartCaddy();
         } catch (\Exception $e) {
-            Log::warning("Failed to create SslCertificate record for {$domain->fqdn}: {$e->getMessage()}");
+            Log::error("The certificate for {$domain->fqdn} could not be stored and activated: {$e->getMessage()}");
+
+            return "The certificate was issued, but could not be stored and activated: {$e->getMessage()}";
         }
+
+        return null;
     }
 
     /**

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Exceptions\PortainerException;
 use App\Services\PortainerService;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 class PortainerServiceTest extends TestCase
@@ -244,5 +245,91 @@ class PortainerServiceTest extends TestCase
         $this->service->createAndRunContainer([
             'Image' => 'nonexistent-image',
         ]);
+    }
+
+    public function test_wait_for_stack_deployment_polls_until_the_stack_is_deployed(): void
+    {
+        Sleep::fake();
+
+        // Portainer 2.45 answers the create and update calls with Status 3 (deploying).
+        Http::fake([
+            'portainer.test:8443/api/stacks/7' => Http::sequence()
+                ->push(['Id' => 7, 'Status' => 3])
+                ->push(['Id' => 7, 'Status' => 3])
+                ->push(['Id' => 7, 'Status' => 1]),
+        ]);
+
+        $stack = $this->service->waitForStackDeployment(7);
+
+        $this->assertSame(1, $stack['Status']);
+
+        Http::assertSentCount(3);
+        Sleep::assertSleptTimes(2);
+    }
+
+    public function test_wait_for_stack_deployment_returns_at_once_when_nothing_is_deploying(): void
+    {
+        Sleep::fake();
+
+        // Portainer 2.39 deploys inside the create and update calls.
+        Http::fake([
+            'portainer.test:8443/api/stacks/7' => Http::response(['Id' => 7, 'Status' => 1]),
+        ]);
+
+        $stack = $this->service->waitForStackDeployment(7);
+
+        $this->assertSame(7, $stack['Id']);
+
+        Http::assertSentCount(1);
+        Sleep::assertNeverSlept();
+    }
+
+    public function test_wait_for_stack_deployment_throws_with_the_reason_of_a_failed_deployment(): void
+    {
+        Sleep::fake();
+
+        Http::fake([
+            'portainer.test:8443/api/stacks/7' => Http::sequence()
+                ->push(['Id' => 7, 'Status' => 3])
+                ->push([
+                    'Id' => 7,
+                    'Status' => 4,
+                    'DeploymentStatus' => [
+                        ['Status' => 3, 'Time' => 1797950000],
+                        ['Status' => 4, 'Time' => 1797950002, 'Message' => 'failed to pull images of the stack'],
+                    ],
+                ]),
+        ]);
+
+        $this->expectException(PortainerException::class);
+        $this->expectExceptionMessage('Deployment of stack 7 failed: failed to pull images of the stack');
+
+        $this->service->waitForStackDeployment(7);
+    }
+
+    public function test_wait_for_stack_deployment_throws_when_the_time_limit_is_reached(): void
+    {
+        Sleep::fake();
+
+        Http::fake([
+            'portainer.test:8443/api/stacks/7' => Http::response(['Id' => 7, 'Status' => 3]),
+        ]);
+
+        $this->expectException(PortainerException::class);
+        $this->expectExceptionMessage('Stack 7 is still deploying after 0 seconds');
+
+        $this->service->waitForStackDeployment(7, 0);
+    }
+
+    public function test_wait_for_stack_deployment_throws_when_the_stack_cannot_be_read(): void
+    {
+        Http::fake([
+            'portainer.test:8443/api/stacks/7' => Http::response(['message' => 'Unable to find a stack'], 404),
+        ]);
+
+        $this->expectException(PortainerException::class);
+        $this->expectExceptionMessage('Failed to read stack 7: 404');
+
+        $this->service->waitForStackDeployment(7);
     }
 }

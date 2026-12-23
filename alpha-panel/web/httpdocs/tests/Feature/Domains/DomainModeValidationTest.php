@@ -9,6 +9,7 @@ use App\Models\User;
 use Database\Seeders\PhpVersionSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class DomainModeValidationTest extends TestCase
@@ -25,7 +26,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_valid_main_domain_stores_successfully(): void
     {
-        $user = User::factory()->create();
+        $user = $this->domainCreator();
 
         $response = $this->actingAs($user)->post(route('domains.store'), [
             'mode' => DomainMode::Main->value,
@@ -46,7 +47,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_valid_subdomain_with_parent_domain_id_stores_successfully(): void
     {
-        $owner = User::factory()->create();
+        $owner = $this->domainManager();
         $parent = Domain::factory()->create([
             'fqdn' => 'parent-sub-test.com',
             'owner_user_id' => $owner->id,
@@ -73,7 +74,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_valid_addon_with_linked_domain_id_stores_successfully(): void
     {
-        $owner = User::factory()->create();
+        $owner = $this->domainCreator();
         $linked = Domain::factory()->create([
             'fqdn' => 'linked-domain.com',
             'owner_user_id' => $owner->id,
@@ -100,7 +101,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_valid_wildcard_subdomain_with_matching_parent_stores_successfully(): void
     {
-        $owner = User::factory()->create();
+        $owner = $this->domainManager();
         $parent = Domain::factory()->create([
             'fqdn' => 'wildcard-apex.com',
             'owner_user_id' => $owner->id,
@@ -124,7 +125,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_wildcard_subdomain_with_mismatched_parent_fails_validation(): void
     {
-        $owner = User::factory()->create();
+        $owner = $this->domainManager();
         $parent = Domain::factory()->create([
             'fqdn' => 'correct-apex.com',
             'owner_user_id' => $owner->id,
@@ -171,7 +172,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_main_domain_with_invalid_fqdn_fails_validation(): void
     {
-        $user = User::factory()->create();
+        $user = $this->domainCreator();
 
         $response = $this->actingAs($user)->post(route('domains.store'), [
             'mode' => DomainMode::Main->value,
@@ -189,7 +190,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_addon_without_linked_domain_id_fails_validation(): void
     {
-        $user = User::factory()->create();
+        $user = $this->domainCreator();
 
         $response = $this->actingAs($user)->post(route('domains.store'), [
             'mode' => DomainMode::Addon->value,
@@ -207,7 +208,7 @@ class DomainModeValidationTest extends TestCase
 
     public function test_invalid_mode_string_fails_validation(): void
     {
-        $user = User::factory()->create();
+        $user = $this->domainCreator();
 
         $response = $this->actingAs($user)->post(route('domains.store'), [
             'mode' => 'not_a_real_mode',
@@ -221,5 +222,26 @@ class DomainModeValidationTest extends TestCase
 
         $response->assertSessionHasErrors('mode');
         $this->assertDatabaseMissing('domains', ['fqdn' => 'some-domain.com']);
+    }
+
+    /** Manages the domains it owns: enough for a name below one of them. */
+    private function domainManager(): User
+    {
+        $user = User::factory()->create();
+
+        foreach (['domain.view', 'domain.edit'] as $permission) {
+            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
+
+        return $user;
+    }
+
+    /** A domain manager who may also add domains of their own. */
+    private function domainCreator(): User
+    {
+        $user = $this->domainManager();
+        $user->givePermissionTo(Permission::findOrCreate('panel.domains.create', 'web'));
+
+        return $user;
     }
 }

@@ -1,0 +1,33 @@
+CreateHome: create every missing directory of a home path again
+
+Since 1.3.9 create_home() makes each directory with pr_fsio_smkdir2(), which
+relinquishes root privileges before it returns. create_home() only takes them
+once, before the whole path. So the first missing directory is created, the
+next one fails with "Permission denied" and the login ends in "530 Login
+incorrect". 1.3.8 created the whole path. The fix for Issue #2505 in 1.3.9g
+covers the rename of a single directory only.
+
+Take the root privileges back before each directory. Nothing else changes: the
+directories are still made with mkdtemp(3) and rename(2), and create_home()
+drops the privileges when it is done.
+
+Remove this patch when upstream creates nested paths again. `git apply` fails
+the image build as soon as the patch no longer fits the source.
+
+--- a/src/mkhome.c
++++ b/src/mkhome.c
+@@ -58,6 +58,14 @@
+   /* The given mode is absolute, not subject to any Umask setting. */
+   prev_mask = umask(0);
+ 
++  /* pr_fsio_smkdir2() relinquishes root privs before it returns.  Take them
++   * back for each directory that create_home() creates with root privs;
++   * otherwise only the first missing directory of the path is created.
++   */
++  if (smkdir_flags & PR_FSIO_SMKDIR_FL_RENAME_WITH_PRIVS) {
++    PRIVS_ROOT
++  }
++
+   res = pr_fsio_smkdir2(p, dir, mode, uid, gid, smkdir_flags);
+   xerrno = errno;
+ 

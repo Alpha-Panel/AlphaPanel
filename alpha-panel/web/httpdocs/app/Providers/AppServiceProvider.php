@@ -14,6 +14,7 @@ use App\Observers\DockerServiceObserver;
 use App\Observers\DomainCronJobObserver;
 use App\Observers\DomainObserver;
 use App\Observers\SslObserver;
+use App\Rules\MailLocalPart;
 use App\Services\ImpersonationService;
 use App\Support\Passkeys\GenerateVerificationOptions;
 use Dedoc\Scramble\Scramble;
@@ -23,6 +24,7 @@ use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passkeys\Actions\GenerateVerificationOptions as BaseGenerateVerificationOptions;
 
@@ -44,6 +46,10 @@ class AppServiceProvider extends ServiceProvider
     {
         // Super admin bypass — users with admin=true pass all permission/policy checks.
         Gate::before(fn ($user, $ability) => $user->isAdmin() ? true : null);
+
+        // {local} is the part of a mail address before the "@". It ends up in the
+        // address the mail server is asked about, so only a plain name is routed.
+        Route::pattern('local', MailLocalPart::ROUTE_PATTERN);
 
         Event::listen(NotificationSending::class, SuppressNotificationsDuringImpersonation::class);
 

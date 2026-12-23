@@ -262,7 +262,7 @@ class FileManagerController extends Controller
 
         $request->validate([
             'path' => ['required', 'string'],
-            'mode' => ['required', 'string', 'regex:/^[0-7]{3,4}$/'],
+            'mode' => ['required', 'string', 'regex:/\A[0-7]{3,4}\z/'],
         ]);
 
         $fileManager = $this->resolveFileManager($domain);

@@ -6,6 +6,7 @@ use App\Enums\DomainType;
 use App\Models\Domain;
 use App\Services\DomainRequestLogService;
 use App\Services\PortainerService;
+use App\Support\TenantExec;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -52,7 +53,10 @@ class DomainLogController extends Controller
             'since' => 'nullable|string|max:100',
         ]);
 
-        [$containerName, $logPaths] = $this->resolveStreamTarget($domain);
+        [$containerName, $logPaths, $inSiteDirectory] = $this->resolveStreamTarget($domain);
+        // Logs in the directory of the site are followed as the account of its
+        // owner, who can put a link to any file in their place.
+        $account = $inSiteDirectory ? TenantExec::userFor($domain, $request->user()) : null;
         $container = $portainer->findContainerByName($containerName);
         $containerId = (string) ($container['Id'] ?? '');
 
@@ -75,7 +79,7 @@ class DomainLogController extends Controller
             '/bin/sh',
             '-lc',
             $tailCommand,
-        ]);
+        ], $account);
         $execId = (string) ($exec['Id'] ?? '');
 
         if ($execId === '') {
@@ -109,7 +113,7 @@ class DomainLogController extends Controller
     }
 
     /**
-     * @return array{0: string, 1: array<int, string>}
+     * @return array{0: string, 1: array<int, string>, 2: bool} container, paths, whether they are in the directory of the site
      */
     private function resolveStreamTarget(Domain $domain): array
     {
@@ -122,6 +126,7 @@ class DomainLogController extends Controller
                     $logsPath.'/access.log',
                     $logsPath.'/error.log',
                 ],
+                true,
             ];
         }
 
@@ -130,6 +135,7 @@ class DomainLogController extends Controller
             [
                 '/var/log/caddy/'.$domain->fqdn.'.log',
             ],
+            false,
         ];
     }
 }

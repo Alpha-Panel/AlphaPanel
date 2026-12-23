@@ -7,6 +7,7 @@ use App\Enums\IpAccessMode;
 use App\Enums\SupervisorType;
 use App\Models\Domain;
 use App\Models\DomainIpRule;
+use App\Rules\CorsOrigins;
 use App\Rules\SafeCaddyDirectives;
 use App\Services\SslCertificateService;
 use Illuminate\Support\Collection;
@@ -205,8 +206,7 @@ class CaddyConfigRenderer
             $certPaths = $withTls ? $this->resolveCertPaths($domain) : null;
             $lines = $this->renderWildcardSubdomainConfig($domain, $fqdn, $rootPath, $certPaths);
             $content = implode("\n", $lines)."\n";
-            $dir = $this->caddyDirFromFqdn($fqdn);
-            $this->directoryService->writeConfigFile("{$this->caddySitesBasePath}/{$dir}/Caddyfile", $content);
+            $this->directoryService->writeConfigFile($this->caddyfilePath($domain), $content);
 
             return;
         }
@@ -215,7 +215,7 @@ class CaddyConfigRenderer
             $certPaths = $withTls ? $this->resolveCertPaths($domain) : null;
             $lines = $this->renderCatchallConfig($domain, $rootPath, $certPaths);
             $content = implode("\n", $lines)."\n";
-            $this->directoryService->writeConfigFile("{$this->caddySitesBasePath}/wildcard/Caddyfile", $content);
+            $this->directoryService->writeConfigFile($this->caddyfilePath($domain), $content);
 
             return;
         }
@@ -242,7 +242,25 @@ class CaddyConfigRenderer
 
         $content = implode("\n", $lines)."\n";
         $this->ensureCustomConf("{$this->caddySitesBasePath}/{$fqdn}");
-        $this->directoryService->writeConfigFile("{$this->caddySitesBasePath}/{$fqdn}/Caddyfile", $content);
+        $this->directoryService->writeConfigFile($this->caddyfilePath($domain), $content);
+    }
+
+    /**
+     * The site file writeCaddyConfig() writes for this domain.
+     */
+    public function caddyfilePath(Domain $domain): string
+    {
+        $fqdn = $this->sanitizeConfigValue($domain->fqdn);
+
+        if ($domain->isWildcardSubdomain()) {
+            return "{$this->caddySitesBasePath}/{$this->caddyDirFromFqdn($fqdn)}/Caddyfile";
+        }
+
+        if ($domain->isCatchall()) {
+            return "{$this->caddySitesBasePath}/wildcard/Caddyfile";
+        }
+
+        return "{$this->caddySitesBasePath}/{$fqdn}/Caddyfile";
     }
 
     /**
@@ -477,21 +495,32 @@ class CaddyConfigRenderer
             return $this->renderWildcardCors($indent);
         }
 
-        // Single specific origin — use exact match. Sanitize each origin so a
-        // smuggled newline/brace/backtick can't escape the header directive or
-        // the expression matcher (defense in depth on top of request validation).
-        $origins = array_values(array_filter(array_map(
-            fn (string $origin): string => $this->sanitizeConfigValue(trim($origin)),
-            explode(',', $origins),
-        ), static fn (string $origin): bool => $origin !== ''));
+        $submitted = array_values(array_filter(
+            array_map(trim(...), explode(',', $origins)),
+            static fn (string $origin): bool => $origin !== '',
+        ));
 
-        if ($origins === []) {
+        if ($submitted === []) {
             return $this->renderWildcardCors($indent);
         }
 
-        $firstOrigin = $origins[0];
+        // An origin is written as a matcher value or inside a CEL string
+        // literal, where a quote, a space or a parenthesis continues as
+        // configuration. Only well-formed origins are written; this is the
+        // check request validation runs, repeated for rows saved before it.
+        $origins = array_values(array_filter($submitted, CorsOrigins::isValidOrigin(...)));
 
-        return $this->renderSpecificOriginCors($indent, $firstOrigin, $origins);
+        if ($origins !== $submitted) {
+            Log::warning("Ignored malformed CORS origins of {$domain->fqdn}.");
+        }
+
+        // Nothing usable is left: no CORS headers, instead of a wildcard the
+        // owner did not ask for.
+        if ($origins === []) {
+            return ["{$indent}# CORS origins ignored: not valid origins"];
+        }
+
+        return $this->renderSpecificOriginCors($indent, $origins[0], $origins);
     }
 
     /**
@@ -966,9 +995,18 @@ class CaddyConfigRenderer
                 continue;
             }
 
-            $containerName = $service->name;
-            $port = $binding->container_port;
+            $containerName = (string) $service->name;
+            $port = (int) $binding->container_port;
             $prefix = $binding->path_prefix;
+
+            if (! $this->bindingIsRenderable($containerName, $prefix)) {
+                Log::warning("Skipped Docker service binding {$binding->id} of {$domain->fqdn}: unsafe container name or path prefix.");
+
+                continue;
+            }
+
+            // "/api/" is the prefix "/api", and "/" is the whole site.
+            $prefix = is_string($prefix) ? rtrim($prefix, '/') : $prefix;
 
             if ($prefix) {
                 // Redirect exact path to include trailing slash
@@ -1019,9 +1057,18 @@ class CaddyConfigRenderer
                 continue;
             }
 
-            $containerName = $project->containerName($binding->service_name);
-            $port = $binding->container_port;
+            $containerName = $project->containerName((string) $binding->service_name);
+            $port = (int) $binding->container_port;
             $prefix = $binding->path_prefix;
+
+            if (! $this->bindingIsRenderable($containerName, $prefix)) {
+                Log::warning("Skipped Docker project binding {$binding->id} of {$domain->fqdn}: unsafe container name or path prefix.");
+
+                continue;
+            }
+
+            // "/api/" is the prefix "/api", and "/" is the whole site.
+            $prefix = is_string($prefix) ? rtrim($prefix, '/') : $prefix;
 
             if ($prefix) {
                 $lines[] = "{$indent}redir {$prefix} {$prefix}/ 308";
@@ -1044,6 +1091,31 @@ class CaddyConfigRenderer
         }
 
         return $lines;
+    }
+
+    /**
+     * The container name and the path prefix of a binding are written into the
+     * Caddyfile as plain tokens. Request validation only allows such values,
+     * but rows saved before it was tightened may hold anything, and a binding
+     * that cannot be written safely is left out.
+     */
+    private function bindingIsRenderable(string $containerName, mixed $prefix): bool
+    {
+        if (preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.\-]*\z/', $containerName) !== 1) {
+            return false;
+        }
+
+        return self::isRenderablePathPrefix($prefix);
+    }
+
+    /**
+     * Whether the path prefix of a binding can be written as a plain token.
+     */
+    public static function isRenderablePathPrefix(mixed $prefix): bool
+    {
+        return $prefix === null
+            || $prefix === ''
+            || (is_string($prefix) && preg_match('/\A\/[A-Za-z0-9_.~\-\/]*\z/', $prefix) === 1);
     }
 
     /**

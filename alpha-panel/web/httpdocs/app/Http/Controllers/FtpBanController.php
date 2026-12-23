@@ -170,7 +170,7 @@ class FtpBanController extends Controller
     /**
      * Map raw ban data from FtpBanService to the format expected by the Vue frontend.
      *
-     * @param  array<int, array{ip: string, since: string|null, rule: string|null}>  $bans
+     * @param  array<int, array{ip: string, since: string|null, rule: string|null, expires: string|null}>  $bans
      * @return array<int, array{ip: string, reason: string, added: string|null, expires: string|null}>
      */
     private function mapBansForFrontend(array $bans): array
@@ -179,7 +179,7 @@ class FtpBanController extends Controller
             'ip' => $ban['ip'],
             'reason' => $ban['rule'] ?? 'Manual ban',
             'added' => $ban['since'],
-            'expires' => null,
+            'expires' => $ban['expires'],
         ])->values()->all();
     }
 }

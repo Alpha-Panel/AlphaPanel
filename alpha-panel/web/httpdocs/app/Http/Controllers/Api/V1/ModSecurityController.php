@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Models\Domain;
+use App\Rules\AdminOnlyField;
+use App\Rules\SafeModSecurityRules;
 use App\Services\WafLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,8 +40,21 @@ class ModSecurityController extends ApiController
             'modsecurity_ip_blocklist.*' => 'string|max:64',
             'modsecurity_disabled_rule_ids' => 'nullable|array',
             'modsecurity_disabled_rule_ids.*' => 'string',
-            'modsecurity_custom_rules' => 'nullable|string|max:20000',
+            // Same policy as UpdateDomainModSecurityRequest: hand-written rules
+            // reach the WAF that every site shares, so only panel admins write them.
+            'modsecurity_custom_rules' => [
+                'nullable',
+                'string',
+                'max:20000',
+                $request->user()->isAdmin()
+                    ? new SafeModSecurityRules
+                    : new AdminOnlyField($request->user(), $domain->modsecurity_custom_rules),
+            ],
         ]);
+
+        if (! $request->user()->isAdmin()) {
+            unset($validated['modsecurity_custom_rules']);
+        }
 
         $domain->update($validated);
 

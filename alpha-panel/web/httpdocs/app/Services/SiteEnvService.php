@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Domain;
 use App\Models\DomainSupervisor;
+use App\Support\TenantExec;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -74,8 +75,9 @@ class SiteEnvService
      */
     private function upsertEnv(Domain $domain, string $envPath, array $pairs): void
     {
-        $domain->loadMissing('ftpUser');
-        $execUser = $domain->ftpUser?->username;
+        // As the tenant account: the .env path is tenant-controlled (it may be a
+        // symlink), so root must not be the one appending to it.
+        $execUser = TenantExec::accountOf($domain);
 
         $container = 'frankenphp';
         $envArg = escapeshellarg($envPath);
@@ -83,7 +85,7 @@ class SiteEnvService
         $script = "touch {$envArg}\n";
 
         foreach ($pairs as $key => $value) {
-            if (! preg_match('/^[A-Z_][A-Z0-9_]*$/', $key)) {
+            if (! preg_match('/\A[A-Z_][A-Z0-9_]*\z/', $key)) {
                 throw new RuntimeException("Refusing to write unsafe env key: {$key}");
             }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Rules\DockerImageReference;
 use App\Services\DockerHubService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class DockerHubController extends ApiController
 
     public function tags(Request $request): JsonResponse
     {
-        $request->validate(['image' => 'required|string']);
+        $request->validate(['image' => ['required', 'string', 'max:255', new DockerImageReference]]);
 
         return response()->json(['data' => $this->dockerHub->getTags($request->input('image'))]);
     }

@@ -379,7 +379,7 @@
                     <div v-if="!isSubdomain" class="space-y-3">
                         <div class="flex items-center">
                             <h4 class="text-lg font-semibold text-gray-800 dark:text-white/90">{{ t('Subdomains') }}</h4>
-                            <div class="ml-auto">
+                            <div v-if="can('domain.edit')" class="ml-auto">
                                 <button
                                     type="button"
                                     @click="showCreateSubdomainModal = true"

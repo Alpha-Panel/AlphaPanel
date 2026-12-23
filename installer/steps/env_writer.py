@@ -111,6 +111,12 @@ def write_root_env(path: Path, form: dict[str, Any], secrets: dict[str, str]) ->
     add(_env_line("PANEL_GITHUB_REPO", "Alpha-Panel/AlphaPanel"))
     add(_env_line("MYSQL_UPDATE_CHECK", "true"))
 
+    add("\n# ─── Portainer ───\n")
+    # AGENT_SECRET of both the portainer and the portainer_agent service. Without
+    # it the agent, which holds the Docker socket of the host, accepts the first
+    # Portainer that reaches it after every start.
+    add(_env_line("PORTAINER_AGENT_SECRET", secrets["portainer_agent_secret"]))
+
     add("\n# ─── CrowdSec ───\n")
     add(_env_line("CROWDSEC_FIREWALL_BOUNCER_KEY", secrets["crowdsec_firewall_bouncer_key"]))
     add(_env_line("CROWDSEC_DASHBOARD_API_KEY", secrets["crowdsec_dashboard_api_key"]))

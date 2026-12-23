@@ -95,14 +95,33 @@
                                 ></textarea>
                             </FormField>
 
-                            <FormField v-if="form.modsecurity_enabled" :label="t('Custom Coraza Rules (Domain Scope)')" :error="form.errors.modsecurity_custom_rules">
+                            <!-- Written by panel admins only: the rules load into the WAF that every site shares. -->
+                            <FormField
+                                v-if="form.modsecurity_enabled && (isAdmin || form.modsecurity_custom_rules)"
+                                :label="t('Custom Coraza Rules (Domain Scope)')"
+                                :error="form.errors.modsecurity_custom_rules"
+                            >
                                 <textarea
                                     v-model="form.modsecurity_custom_rules"
                                     rows="8"
                                     class="form-input font-mono"
                                     :placeholder="customRulesPlaceholder"
+                                    :readonly="!isAdmin"
                                 ></textarea>
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                    {{ isAdmin
+                                        ? t('These rules apply to every site that uses the WAF. To limit one to this domain, chain it to a REQUEST_HEADERS:Host condition.')
+                                        : t('Only an administrator can change these settings.') }}
+                                </p>
                             </FormField>
+
+                            <!-- The field above is not shown to everyone, and the server answers a rejected save under its name. -->
+                            <p
+                                v-if="form.errors.modsecurity_custom_rules && !(form.modsecurity_enabled && (isAdmin || form.modsecurity_custom_rules))"
+                                class="text-xs text-err"
+                            >
+                                {{ form.errors.modsecurity_custom_rules }}
+                            </p>
 
                             <div class="flex items-center gap-3 pt-2">
                                 <button
@@ -311,15 +330,20 @@ const submit = (): void => {
     form.modsecurity_ip_blocklist = parseLines(blocklistText.value);
     form.modsecurity_disabled_rule_ids = parseRuleIds(disabledRulesText.value);
 
-    if (!form.modsecurity_enabled) {
-        form.modsecurity_mode = null;
-        form.modsecurity_ip_allowlist = [];
-        form.modsecurity_ip_blocklist = [];
-        form.modsecurity_disabled_rule_ids = [];
-        form.modsecurity_custom_rules = '';
-    }
-
-    form.post(route('domains.modsecurity.update', domain.value.id));
+    // Switching the WAF off sends empty settings without emptying the form:
+    // when the save is rejected, what was typed is still there.
+    form
+        .transform((data) => (data.modsecurity_enabled
+            ? data
+            : {
+                ...data,
+                modsecurity_mode: null,
+                modsecurity_ip_allowlist: [],
+                modsecurity_ip_blocklist: [],
+                modsecurity_disabled_rule_ids: [],
+                modsecurity_custom_rules: '',
+            }))
+        .post(route('domains.modsecurity.update', domain.value.id));
 };
 
 const logEntries = ref<WafLogEntry[]>([]);

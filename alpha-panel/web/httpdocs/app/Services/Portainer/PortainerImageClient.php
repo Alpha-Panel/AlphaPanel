@@ -4,6 +4,7 @@ namespace App\Services\Portainer;
 
 use App\Exceptions\PortainerException;
 use App\Models\DockerProject;
+use App\Rules\DockerImageReference;
 use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Log;
 
@@ -41,6 +42,11 @@ class PortainerImageClient
      */
     public function inspectImage(string $image): array
     {
+        // The name is part of the path: "../containers/<name>" would ask about a container.
+        if (! DockerImageReference::matches($image)) {
+            throw new PortainerException('Not a valid image name.');
+        }
+
         $response = $this->http->request()
             ->get($this->http->dockerApiUrl("/images/{$image}/json"));
 
@@ -83,7 +89,7 @@ class PortainerImageClient
             $client = new Client([
                 'connect_timeout' => 10,
                 'timeout' => 600,
-            ]);
+            ] + PortainerHttpClient::directDockerOptions());
 
             $response = $client->post($this->http->directDockerApiUrl('/build'), [
                 'query' => [

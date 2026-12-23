@@ -36,6 +36,7 @@ def test_gen_all_panel_secrets_returns_full_dict():
         "crowdsec_firewall_bouncer_key",
         "crowdsec_dashboard_api_key",
         "update_agent_secret",
+        "portainer_agent_secret",
         "reverb_app_id",
         "reverb_app_key",
         "reverb_app_secret",

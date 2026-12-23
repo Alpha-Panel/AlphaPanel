@@ -4,10 +4,12 @@ namespace App\Services\Mail\Providers;
 
 use App\Models\Domain;
 use App\Models\ZimbraServerSetting;
+use App\Rules\MailLocalPart;
 use App\Services\Mail\Contracts\MailProviderInterface;
 use App\Services\Mail\DTO\Alias;
 use App\Services\Mail\DTO\DnsHints;
 use App\Services\Mail\DTO\Mailbox;
+use App\Services\Mail\Exceptions\MailboxNotFoundException;
 use App\Services\Mail\Exceptions\MailProviderUnavailableException;
 use App\Services\Mail\Zimbra\ZimbraSoapClient;
 use Illuminate\Support\Collection;
@@ -64,7 +66,7 @@ class ZimbraProvider implements MailProviderInterface
 
     public function findMailbox(Domain $domain, string $localPart): ?Mailbox
     {
-        $row = $this->client->getAccount("{$localPart}@{$domain->fqdn}");
+        $row = $this->client->getAccount($this->address($domain, $localPart));
 
         return $row ? $this->hydrateMailbox($row) : null;
     }
@@ -72,7 +74,7 @@ class ZimbraProvider implements MailProviderInterface
     public function createMailbox(Domain $domain, string $localPart, string $password, array $options = []): Mailbox
     {
         $this->ensureDomainRegistered($domain);
-        $address = "{$localPart}@{$domain->fqdn}";
+        $address = $this->address($domain, $localPart);
         $existing = $this->client->getAccount($address);
         if ($existing !== null) {
             // Link existing account. Reset password only if explicitly requested via $options.
@@ -96,7 +98,7 @@ class ZimbraProvider implements MailProviderInterface
 
     public function updateMailbox(Domain $domain, string $localPart, array $changes): Mailbox
     {
-        $address = "{$localPart}@{$domain->fqdn}";
+        $address = $this->address($domain, $localPart);
         $existing = $this->client->getAccount($address);
         if ($existing === null) {
             throw new MailProviderUnavailableException("Mailbox {$address} not found in Zimbra.");
@@ -119,7 +121,7 @@ class ZimbraProvider implements MailProviderInterface
 
     public function setPassword(Domain $domain, string $localPart, string $newPassword): void
     {
-        $address = "{$localPart}@{$domain->fqdn}";
+        $address = $this->address($domain, $localPart);
         $existing = $this->client->getAccount($address);
         if ($existing === null) {
             throw new MailProviderUnavailableException("Mailbox {$address} not found in Zimbra.");
@@ -129,7 +131,7 @@ class ZimbraProvider implements MailProviderInterface
 
     public function setForwarding(Domain $domain, string $localPart, array $forwardTo, bool $keepLocal): void
     {
-        $address = "{$localPart}@{$domain->fqdn}";
+        $address = $this->address($domain, $localPart);
         $existing = $this->client->getAccount($address);
         if ($existing === null) {
             throw new MailProviderUnavailableException("Mailbox {$address} not found in Zimbra.");
@@ -143,7 +145,7 @@ class ZimbraProvider implements MailProviderInterface
 
     public function deleteMailbox(Domain $domain, string $localPart): void
     {
-        $address = "{$localPart}@{$domain->fqdn}";
+        $address = $this->address($domain, $localPart);
         $existing = $this->client->getAccount($address);
         if ($existing === null) {
             return;
@@ -166,7 +168,7 @@ class ZimbraProvider implements MailProviderInterface
     public function createAlias(Domain $domain, string $fromLocalPart, string $toAddress): Alias
     {
         $this->ensureDomainRegistered($domain);
-        $aliasAddress = "{$fromLocalPart}@{$domain->fqdn}";
+        $aliasAddress = $this->address($domain, $fromLocalPart);
         $target = $this->client->getAccount($toAddress);
         if ($target === null) {
             throw new MailProviderUnavailableException("Alias target {$toAddress} not found in Zimbra.");
@@ -178,7 +180,7 @@ class ZimbraProvider implements MailProviderInterface
 
     public function deleteAlias(Domain $domain, string $fromLocalPart): void
     {
-        $aliasAddress = "{$fromLocalPart}@{$domain->fqdn}";
+        $aliasAddress = $this->address($domain, $fromLocalPart);
         $alias = $this->client->getAlias($aliasAddress);
         if ($alias === null) {
             return;
@@ -216,6 +218,20 @@ class ZimbraProvider implements MailProviderInterface
      * (account.NO_SUCH_DOMAIN) when the panel knows about the domain but
      * Zimbra does not.
      */
+    /**
+     * The address of a mailbox or alias of this domain. The local part can come
+     * straight from a URL of the panel, so anything but a plain local part is
+     * treated as a mailbox that does not exist.
+     */
+    private function address(Domain $domain, string $localPart): string
+    {
+        if (! MailLocalPart::matches($localPart)) {
+            throw new MailboxNotFoundException("{$localPart}@{$domain->fqdn}");
+        }
+
+        return "{$localPart}@{$domain->fqdn}";
+    }
+
     private function ensureDomainRegistered(Domain $domain): void
     {
         if ($this->client->getDomain($domain->fqdn) !== null) {

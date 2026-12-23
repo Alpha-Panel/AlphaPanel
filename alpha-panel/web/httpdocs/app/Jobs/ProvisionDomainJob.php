@@ -72,6 +72,8 @@ class ProvisionDomainJob implements ShouldQueue
         ]);
 
         try {
+            $putBackSiteConfig = $configService->caddyConfigSnapshot($domain);
+
             // Ensure the panel default self-signed cert exists up front so Caddy
             // always has a last-resort TLS cert available for the new domain.
             $this->progress($domain, 5, 'Ensuring panel default certificate...');
@@ -102,7 +104,7 @@ class ProvisionDomainJob implements ShouldQueue
                 $configService->renderWithoutTls($domain);
 
                 $this->progress($domain, 60, 'Restarting Caddy (HTTP only)...');
-                $reloadService->restartCaddy();
+                $this->restartCaddy($reloadService, $putBackSiteConfig);
 
                 $domain->update(['status' => DomainStatus::Active]);
                 $applyRun->update([
@@ -173,7 +175,7 @@ class ProvisionDomainJob implements ShouldQueue
                 $configService->renderWithTls($domain);
 
                 $this->progress($domain, 75, 'Restarting Caddy...');
-                $reloadService->restartCaddy();
+                $this->restartCaddy($reloadService, $putBackSiteConfig);
 
                 if ($domain->type === DomainType::ApacheReverseProxy) {
                     $reloadService->reloadApache();
@@ -226,6 +228,28 @@ class ProvisionDomainJob implements ShouldQueue
             $this->failProvision($domain, $applyRun, $e->getMessage());
         } finally {
             $lock->release();
+        }
+    }
+
+    /**
+     * Restart Caddy, and fail the run when Caddy refused the configuration that
+     * was just written. The restart is skipped in that case, so the sites stay
+     * up on the previous configuration, but this domain's change is not live.
+     * Its site file goes back to what it was: left on disk, it would fail the
+     * next restart for every other domain as well.
+     *
+     * @param  \Closure(): void  $putBackSiteConfig
+     */
+    private function restartCaddy(ReloadService $reloadService, \Closure $putBackSiteConfig): void
+    {
+        if ($reloadService->restartCaddy() === false && $reloadService->lastCaddyConfigError() !== null) {
+            try {
+                $putBackSiteConfig();
+            } catch (\Throwable $e) {
+                Log::critical("The site configuration Caddy refused could not be taken back: {$e->getMessage()}");
+            }
+
+            throw new \RuntimeException('Caddy rejected the generated configuration, so the web server was not restarted and keeps running the previous one. The site configuration was put back the way it was. The details are in the panel log.');
         }
     }
 

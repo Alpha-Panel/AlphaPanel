@@ -205,7 +205,7 @@ class OAuthController extends Controller
         }
 
         abort_unless($request->input('code_challenge_method') === 'S256', 400, 'code_challenge_method must be S256.');
-        abort_unless(preg_match('/^[A-Za-z0-9_-]{43,128}$/', $challenge) === 1, 400, 'Invalid code_challenge.');
+        abort_unless(preg_match('/\A[A-Za-z0-9_-]{43,128}\z/', $challenge) === 1, 400, 'Invalid code_challenge.');
 
         return ['code_challenge' => $challenge, 'code_challenge_method' => 'S256'];
     }

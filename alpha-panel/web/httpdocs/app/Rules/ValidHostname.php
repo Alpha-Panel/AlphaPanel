@@ -19,20 +19,28 @@ class ValidHostname implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value)) {
+        if (! self::matches($value, $this->allowWildcard)) {
             $fail(__('The :attribute must be a valid hostname.'));
+        }
+    }
 
-            return;
+    /**
+     * The same check for code that writes a name into a configuration file
+     * without having gone through a form request.
+     */
+    public static function matches(mixed $value, bool $allowWildcard = false): bool
+    {
+        if (! is_string($value)) {
+            return false;
         }
 
         $host = $value;
 
-        if ($this->allowWildcard && str_starts_with($host, '*.')) {
+        if ($allowWildcard && str_starts_with($host, '*.')) {
             $host = substr($host, 2);
         }
 
-        if (! preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i', $host)) {
-            $fail(__('The :attribute must be a valid hostname.'));
-        }
+        // \A...\z, not ^...$: "$" also matches before a trailing line break.
+        return preg_match('/\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\z/i', $host) === 1;
     }
 }

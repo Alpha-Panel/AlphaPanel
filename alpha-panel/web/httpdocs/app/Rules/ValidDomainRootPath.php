@@ -50,6 +50,12 @@ class ValidDomainRootPath implements ValidationRule
             return;
         }
 
+        if (! self::hasSafeCharacters($value)) {
+            $fail(__('The :attribute may only contain letters, numbers and the characters . _ - + @ ~ /'));
+
+            return;
+        }
+
         $apex = ($this->apexResolver)();
         if (! is_string($apex) || $apex === '') {
             $fail(__('The :attribute could not be validated against a known domain.'));
@@ -63,6 +69,18 @@ class ValidDomainRootPath implements ValidationRule
         if ($canonical !== $jail && ! str_starts_with($canonical, $jail.'/')) {
             $fail(__('The :attribute must be inside the document root of this domain.'));
         }
+    }
+
+    /**
+     * Whether the path consists of characters that are plain text in every
+     * configuration it is written to (Caddyfile, Apache vhost, PHP-FPM pool).
+     * A space, a quote or a brace splits the directive or ends its value there,
+     * and one such path is enough for the web server to refuse its whole
+     * configuration, for every site.
+     */
+    public static function hasSafeCharacters(string $path): bool
+    {
+        return preg_match('/\A\/[\p{L}\p{M}\p{N}._\-\/+@~]*\z/u', $path) === 1;
     }
 
     /**

@@ -129,14 +129,23 @@
                             </div>
                         </div>
 
-                        <!-- Bypass Reverse Proxy / Custom Caddy Directives -->
-                        <div class="pt-5 border-t border-gray-200 dark:border-gray-800">
+                        <!-- Bypass Reverse Proxy / Custom Caddy Directives (changed by panel admins only) -->
+                        <div v-if="isAdmin || form.bypass_reverse_proxy" class="pt-5 border-t border-gray-200 dark:border-gray-800">
                             <h4 class="mb-3 text-sm font-medium text-gray-800 dark:text-white/90">{{ t('Custom Server Configuration') }}</h4>
 
+                            <p v-if="!isAdmin" class="mb-3 text-xs text-gray-500 dark:text-gray-400">
+                                {{ t('Only an administrator can change these settings.') }}
+                            </p>
+
                             <label class="flex items-center gap-2 mb-4">
-                                <input v-model="form.bypass_reverse_proxy" type="checkbox" class="form-checkbox" />
+                                <input v-model="form.bypass_reverse_proxy" type="checkbox" class="form-checkbox" :disabled="!isAdmin" />
                                 <span class="text-sm text-gray-700 dark:text-gray-400">{{ t('Bypass Reverse Proxy') }}</span>
                             </label>
+
+                            <!-- The field that shows this error is hidden while the bypass is off. -->
+                            <p v-if="!form.bypass_reverse_proxy && form.errors.custom_caddy_directives" class="mb-4 text-xs text-err">
+                                {{ form.errors.custom_caddy_directives }}
+                            </p>
 
                             <div v-if="form.bypass_reverse_proxy">
                                 <div class="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-900/20">
@@ -155,6 +164,7 @@
                                         rows="16"
                                         class="form-input font-mono text-xs min-h-50"
                                         :placeholder="exampleDirectives"
+                                        :readonly="!isAdmin"
                                     />
                                 </FormField>
                             </div>
@@ -291,7 +301,11 @@ const form = useForm({
     mail_remote_mx_priority: props.domain.mail_remote_mx_priority ?? 10,
 });
 
-const inertiaPage = usePage<{ features?: { mail?: boolean; mailu?: boolean; zimbra?: boolean } }>();
+const inertiaPage = usePage<{
+    features?: { mail?: boolean; mailu?: boolean; zimbra?: boolean };
+    auth?: { user?: { is_admin?: boolean } };
+}>();
+const isAdmin = computed(() => Boolean(inertiaPage.props.auth?.user?.is_admin));
 const mailFeatures = computed(() => ({
     mail: !!inertiaPage.props.features?.mail,
     mailu: !!inertiaPage.props.features?.mailu,
