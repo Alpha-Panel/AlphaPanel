@@ -627,6 +627,10 @@
                                     <dd><code class="rounded bg-white/10 px-2 py-0.5 text-cyan-200">{{ domain.ftp_user.homedir }}</code></dd>
                                     <dt class="text-white/50">{{ t('UID') }}</dt>
                                     <dd>{{ domain.ftp_user.uid }}</dd>
+                                    <template v-if="sftp">
+                                        <dt class="text-white/50">SFTP</dt>
+                                        <dd><code class="break-all rounded bg-white/10 px-2 py-0.5 text-cyan-200">sftp://{{ domain.ftp_user.username }}@{{ sftp.host }}:{{ sftp.port }}</code></dd>
+                                    </template>
                                 </dl>
                                 <button
                                     type="button"
@@ -843,6 +847,7 @@ const props = defineProps<{
         public: string[];
         private: string[];
     };
+    sftp: { host: string; port: number } | null;
     deleting_domain_ids?: number[];
 }>();
 

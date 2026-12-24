@@ -16,7 +16,7 @@ It is designed as an open-source alternative to cPanel and Plesk, with a focus o
 - **Automatic SSL** — Let's Encrypt certificates via Cloudflare DNS-01 challenge; wildcard and per-domain certs
 - **Cloudflare integration** — DNS records, DNSSEC, firewall rules, cache purging, security level
 - **Database management** — create MySQL databases and users, set passwords, per-domain isolation
-- **FTP users** — per-domain VSFTPD accounts with FTPS support
+- **FTP users** — per-domain ProFTPD accounts with FTPS and SFTP support
 - **File manager** — browser-based file editor with upload, download, rename, chmod, compress/decompress
 - **Package manager** — run npm and Composer commands directly from the panel
 - **PHP configuration** — per-domain PHP version (8.0–8.5) and custom php.ini settings
@@ -55,7 +55,7 @@ It is designed as an open-source alternative to cPanel and Plesk, with a focus o
 | **Vaultwarden** | Self-hosted Bitwarden password manager |
 | **N8N** | Workflow automation |
 | **Jenkins** | CI/CD automation |
-| **FTP (VSFTPD)** | File transfers with FTPS (port 21, passive 21000–21010) |
+| **FTP (ProFTPD)** | File transfers with FTPS (port 21, passive 21000–21099) and SFTP (port 2222, `SFTP_PORT` in `.env`) |
 | **Code Server** | Browser-based code editor |
 
 ### Panel Application

@@ -45,6 +45,33 @@ class ServerNetworkInfoService
     }
 
     /**
+     * Address and port that SFTP clients connect to, or null when the server has
+     * no known address.
+     *
+     * @return array{host: string, port: int}|null
+     */
+    public function getSftpEndpoint(): ?array
+    {
+        $host = trim((string) config('panel.sftp_bind_ip'));
+
+        // Not one address of the server: the variable is missing, or SFTP listens
+        // on every interface and is reachable from outside.
+        if ($host === '' || $host === '0.0.0.0') {
+            $ips = $this->getServerIpAddresses();
+            $candidates = $host === ''
+                ? [...$ips['private'], ...$ips['public']]
+                : [...$ips['public'], ...$ips['private']];
+            $host = array_values(array_diff($candidates, ['0.0.0.0']))[0] ?? '';
+        }
+
+        if ($host === '') {
+            return null;
+        }
+
+        return ['host' => $host, 'port' => (int) config('panel.sftp_port', 2222)];
+    }
+
+    /**
      * @return array{public: array<int, string>, private: array<int, string>}
      */
     private function detectIpsFromHost(): array

@@ -1,0 +1,31 @@
+STOR: truncate an existing file when it is overwritten (AllowOverwrite on)
+
+1.3.9g opens the target of a plain STOR without O_TRUNC when AllowOverwrite is
+on. The new content is written over the old one, and when it is shorter the rest
+of the old file stays at the end. The client gets a normal "226 Transfer
+complete". The change for Issue #2541 moved O_TRUNC into the branch for
+AllowOverwrite off. 1.3.9f and older are not affected.
+
+This is upstream commit 426760def2c6 (Issue #2592), reduced to mod_xfer.c.
+
+Remove this patch when the release in use contains the fix. `git apply` fails
+the image build as soon as the patch no longer fits the source, and
+tests/upload-test.sh runs in the build to show that overwriting works.
+
+--- a/modules/mod_xfer.c
++++ b/modules/mod_xfer.c
+@@ -2056,9 +2056,11 @@ MODRET xfer_stor(cmd_rec *cmd) {
+           }
+         }
+ 
+-        if (!(open_flags & O_EXCL)) {
+-          open_flags |= O_TRUNC;
+-        }
++      } else {
++        /* No REST or RANG offsets, and AllowOverwrite is on; truncate the
++         * file if it exists (Issue #2592).
++         */
++        open_flags |= O_TRUNC;
+       }
+     }
+ 

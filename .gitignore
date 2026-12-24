@@ -18,6 +18,9 @@ secrets/
 ftp-config/users.env
 !ftp-config/users.env.example
 
+# SSH host keys of the SFTP server (private keys)
+ftp-config/sftp-keys/
+
 # SSH keys for terminal access (private key)
 alpha-panel/web/ssh-keys/
 

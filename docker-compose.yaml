@@ -55,6 +55,8 @@ services:
     environment:
       PUBLIC_NETWORK_IP: ${PUBLIC_NETWORK_IP}
       PRIVATE_NETWORK_IP: ${PRIVATE_NETWORK_IP}
+      SFTP_BIND_IP: ${SFTP_BIND_IP:-${PRIVATE_NETWORK_IP}}
+      SFTP_PORT: ${SFTP_PORT:-2222}
       BASE_DOMAIN: ${BASE_DOMAIN}
       PANEL_DOMAIN: ${PANEL_DOMAIN}
       PMA_DOMAIN: ${PMA_DOMAIN}
@@ -467,6 +469,8 @@ services:
       - "${FTP_BIND_IP:-${PRIVATE_NETWORK_IP}}:21:21"                        # komut kanalı (FTPS explicit)
       - "${FTP_BIND_IP:-${PRIVATE_NETWORK_IP}}:990:990"                      # FTPS implicit
       - "${FTP_BIND_IP:-${PRIVATE_NETWORK_IP}}:${FTP_PASSIVE_PORT_RANGE_START:-21000}-${FTP_PASSIVE_PORT_RANGE_END:-21099}:${FTP_PASSIVE_PORT_RANGE_START:-21000}-${FTP_PASSIVE_PORT_RANGE_END:-21099}"
+      # SFTP: FTP_BIND_IP'den bağımsız, varsayılan yalnızca PRIVATE_NETWORK_IP
+      - "${SFTP_BIND_IP:-${PRIVATE_NETWORK_IP}}:${SFTP_PORT:-2222}:2222"
     environment:
       # PASV cevabında istemciye verilen IP: istemcinin eriştiği adres olmalı (NAT/public için FTP_MASQUERADE_ADDRESS set et)
       FTP_MASQUERADE_ADDRESS: ${FTP_MASQUERADE_ADDRESS:-${PRIVATE_NETWORK_IP}}
@@ -485,6 +489,7 @@ services:
       - ./vhosts:/var/www/vhosts:rw
       - ./letsencrypt:/etc/letsencrypt:ro
       - ./ftp-config/proftpd.conf:/etc/proftpd/proftpd.conf:ro
+      - ./ftp-config/sftp-keys:/etc/proftpd/sftp-keys   # SFTP host key'leri (ilk açılışta üretilir)
       - ./ftp-logs:/var/log/proftpd
     networks:
       - vhost_network

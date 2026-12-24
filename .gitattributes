@@ -4,3 +4,9 @@
 
 # Applied with `git apply` while the image is built: a CRLF copy does not apply.
 ftp/*.patch text eol=lf
+
+# Runs inside the image: with CRLF line ends the container does not start.
+ftp/*.sh text eol=lf
+
+# Runs while the image is built.
+ftp/tests/*.sh text eol=lf

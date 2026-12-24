@@ -138,6 +138,7 @@ class DomainController extends Controller
             'phpVersions' => $phpVersions,
             'cloudflare_zone' => $cloudflareZone,
             'server_network_ips' => $serverNetworkIps,
+            'sftp' => $serverNetworkInfoService->getSftpEndpoint(),
             'deleting_domain_ids' => $domain->subdomains->pluck('id')
                 ->push($domain->id)
                 ->filter(fn (int $id): bool => DeleteDomainJob::isPending($id))

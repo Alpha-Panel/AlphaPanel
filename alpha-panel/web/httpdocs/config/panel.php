@@ -65,6 +65,9 @@ return [
     'ftp_host' => env('PANEL_FTP_HOST', 'ftp'),
     'ftp_port' => (int) env('PANEL_FTP_PORT', 21),
     'ftp_ssl' => (bool) env('PANEL_FTP_SSL', true),
+    // Where docker-compose.yaml publishes SFTP on the host. Shown to the users only.
+    'sftp_bind_ip' => env('SFTP_BIND_IP'),
+    'sftp_port' => (int) env('SFTP_PORT', 2222),
 
     /*
     |--------------------------------------------------------------------------
