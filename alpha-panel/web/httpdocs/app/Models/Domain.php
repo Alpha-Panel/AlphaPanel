@@ -10,6 +10,7 @@ use App\Enums\IpAccessMode;
 use App\Enums\MailHosting;
 use App\Enums\SslMethod;
 use App\Rules\ValidDomainRootPath;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -220,6 +221,23 @@ class Domain extends Model
     public function authorizedUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
+    /**
+     * Domains the user may open: every domain for admins, otherwise the owned
+     * ones and those shared through the pivot table (see DomainPolicy).
+     *
+     * @param  Builder<Domain>  $query
+     */
+    public function scopeAccessibleBy(Builder $query, User $user): void
+    {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        $query->where(fn (Builder $scope) => $scope
+            ->where('owner_user_id', $user->id)
+            ->orWhereHas('authorizedUsers', fn (Builder $users) => $users->where('user_id', $user->id)));
     }
 
     public function searchableAs(): string

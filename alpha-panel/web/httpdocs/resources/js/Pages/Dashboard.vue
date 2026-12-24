@@ -881,7 +881,7 @@ interface DashboardStats {
     total_databases: number;
     total_mysql_db: number;
     total_postgresql_db: number;
-    total_users: number;
+    total_users: number | null;
 }
 
 interface HostMetrics {

@@ -16,6 +16,7 @@ use App\Services\HostMetricsService;
 use App\Services\MysqlAdminService;
 use App\Services\PortainerService;
 use App\Services\PostgresAdminService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -171,21 +172,45 @@ class HomeController extends Controller
     }
 
     /**
-     * @return array<string, int>
+     * @return array<string, int|null>
      */
     private function buildStats(User $user): array
     {
-        $domainQuery = Domain::query()
-            ->when(! $user->isAdmin(), fn ($query) => $query->where('owner_user_id', $user->id));
+        $domainQuery = Domain::query()->accessibleBy($user);
+
+        $mysqlDatabases = $this->countVisibleDatabases(ManagedDatabase::query(), $user);
+        $postgresDatabases = $this->countVisibleDatabases(ManagedPostgresDatabase::query(), $user);
 
         return [
             'total_domains' => (clone $domainQuery)->whereNull('parent_domain_id')->count(),
-            'total_mysql_db' => ManagedDatabase::count(),
-            'total_postgresql_db' => ManagedPostgresDatabase::count(),
+            'total_mysql_db' => $mysqlDatabases,
+            'total_postgresql_db' => $postgresDatabases,
             'subdomains' => (clone $domainQuery)->whereNotNull('parent_domain_id')->count(),
-            'total_databases' => ManagedDatabase::count() + ManagedPostgresDatabase::count(),
-            'total_users' => User::count(),
+            'total_databases' => $mysqlDatabases + $postgresDatabases,
+            'total_users' => $user->isAdmin() ? User::count() : null,
         ];
+    }
+
+    /**
+     * Counts the databases the user can open on the domains' database pages.
+     * Mirrors DomainPolicy::viewDb: owned or shared domains, and only with the
+     * domain.databases.view permission. Admins see every database.
+     *
+     * @param  Builder<ManagedDatabase>|Builder<ManagedPostgresDatabase>  $query
+     */
+    private function countVisibleDatabases(Builder $query, User $user): int
+    {
+        if ($user->isAdmin()) {
+            return $query->count();
+        }
+
+        if (! $user->can('domain.databases.view')) {
+            return 0;
+        }
+
+        return $query
+            ->whereHas('domain', fn (Builder $domain) => $domain->accessibleBy($user))
+            ->count();
     }
 
     /**

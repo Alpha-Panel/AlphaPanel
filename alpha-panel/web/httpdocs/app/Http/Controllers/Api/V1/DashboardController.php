@@ -12,8 +12,10 @@ use Illuminate\Http\Request;
 
 class DashboardController extends ApiController
 {
-    public function index(HostMetricsService $metrics): JsonResponse
+    public function index(Request $request, HostMetricsService $metrics): JsonResponse
     {
+        /** @var User $user */
+        $user = $request->user();
         $m = $metrics->getHostMetrics();
 
         return response()->json([
@@ -32,8 +34,8 @@ class DashboardController extends ApiController
                     'load_average' => [$m['load_1'], $m['load_5'], $m['load_15']],
                 ],
                 'counts' => [
-                    'domains' => Domain::query()->whereNull('parent_domain_id')->count(),
-                    'users' => User::query()->count(),
+                    'domains' => Domain::query()->accessibleBy($user)->whereNull('parent_domain_id')->count(),
+                    'users' => $user->isAdmin() ? User::query()->count() : null,
                 ],
             ],
         ]);
